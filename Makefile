@@ -18,11 +18,13 @@ UNITDIR  ?= $(PREFIX)/lib/systemd/system
 ENVFILE  ?= /etc/default/$(NAME)
 DESTDIR  ?=
 
-# Static, reproducible, position-independent binary; no cgo.
+# Static, reproducible, position-independent binary; no cgo. -buildvcs=false:
+# distro builds run inside other git checkouts (or none); the version comes
+# from -X main.version, not from git.
 # Not named LDFLAGS/GOFLAGS: dpkg, makepkg and rpmbuild export LDFLAGS with C
 # linker options (-Wl,...) that Go's linker rejects, and GOFLAGS is read by go.
 export CGO_ENABLED := 0
-GO_BUILDFLAGS ?= -trimpath -buildmode=pie
+GO_BUILDFLAGS ?= -trimpath -buildmode=pie -buildvcs=false
 GO_LDFLAGS    ?= -s -w -X main.version=$(VERSION)
 
 SRC := go.mod Makefile LICENSE README.md REVIEW.md SECURITY.md CONTRIBUTING.md \
