@@ -120,6 +120,19 @@ Default: 100.
 Include the board serial number in
 .BR amdgpu_card_info .
 .TP
+.BR \-\-collector.cpu " (default: on)"
+AMD CPU temperatures from
+.IR k10temp ,
+.I amd_pstate
+mode, energy preference and preferred\-core ranking, and the 3D V\-Cache mode.
+Reports nothing on other vendors' CPUs.
+.TP
+.BR \-\-collector.cpu\-power " (default: off)"
+CPU package energy from the RAPL counter
+.IR /sys/class/powercap/intel\-rapl:*/energy_uj ,
+which only root can read by default.
+README.md in the documentation directory shows how to grant access to the service.
+.TP
 .BR \-\-collector.wake\-suspended " (default: off)"
 Read sensors of runtime\-suspended GPUs.
 This wakes them and, when scraped periodically, keeps them awake.
@@ -158,8 +171,10 @@ Print the version and exit.
 .BR \-h ", " \-\-help
 Print a summary of options and exit.
 .SH METRICS
-All metric names start with
-.BR amdgpu_ .
+GPU and exporter metric names start with
+.BR amdgpu_ ,
+CPU metric names with
+.BR amdcpu_ .
 Per\-GPU series carry the labels
 .B card
 (e.g.\&
@@ -191,6 +206,13 @@ PCIe link\-layer replays; a rising count indicates signal\-integrity problems.
 .TP
 .B amdgpu_scrape_errors
 Unexpected read or parse errors for a GPU during the last scrape.
+.TP
+.B amdcpu_package_energy_joules_total
+CPU package energy; its
+.B rate()
+is the power in watts.
+Needs
+.BR \-\-collector.cpu\-power .
 .PP
 The full list, with help text, is served by the endpoint itself.
 .SH FILES
@@ -207,6 +229,9 @@ KFD topology and per\-process statistics.
 Render nodes, opened for
 .B AMDGPU_INFO
 queries only.
+.TP
+.I /sys/devices/system/cpu/\fR, \fP/sys/class/hwmon/\fR, \fP/sys/class/powercap/
+CPU settings, temperatures and package energy.
 .TP
 .I /proc/*/comm\fR, \fP/proc/*/fd\fR, \fP/proc/*/fdinfo
 Process names; DRM client statistics.

@@ -1,4 +1,5 @@
-// Package collector turns amdgpu sysfs/procfs state into Prometheus metrics.
+// Package collector turns amdgpu and AMD CPU sysfs/procfs state into
+// Prometheus metrics.
 package collector
 
 import (
@@ -35,6 +36,8 @@ type Config struct {
 	PowerProfile  bool   // parse pp_power_profile_mode
 	ProcessLimit  int    // max processes per per-process collector; 0 = unlimited
 	SerialNumber  bool   // include the board serial number in card_info
+	CPU           bool   // AMD CPU temperatures and power settings
+	CPUPower      bool   // RAPL package energy; needs CPU and read access to energy_uj
 
 	// OpenDevice opens a render node. Nil means amdgpu.OpenRenderNode;
 	// tests substitute recorded answers.
@@ -48,7 +51,7 @@ type Config struct {
 type Collector struct {
 	cfg    Config
 	log    *slog.Logger
-	warned sync.Map // render node paths already warned about
+	warned sync.Map // render node paths, or "rapl", already warned about
 
 	fdinfoMu sync.Mutex   // held across scan and update, so scans are applied in order
 	engines  engineTotals // guarded by fdinfoMu
@@ -89,6 +92,10 @@ func (c *Collector) Collect() *expo.Set {
 	}
 	if c.cfg.KFD {
 		c.collectKFD(set, cards, active)
+	}
+
+	if c.cfg.CPU {
+		c.collectCPU(set)
 	}
 
 	if set.Duplicates > 0 {

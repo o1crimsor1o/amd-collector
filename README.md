@@ -2,7 +2,7 @@
 
 Source: <https://github.com/o1crimsor1o/amd-collector>
 
-Prometheus exporter for AMD GPUs, written in pure Go with no dependencies outside the
+Prometheus exporter for AMD GPUs and CPUs, written in pure Go with no dependencies outside the
 standard library. It reads the `amdgpu` kernel driver directly and never runs
 `amd-smi`, `rocm-smi` or any other program. It needs no ROCm and no cgo. The
 binary links no shared libraries: it is built as PIE, so it uses only the ELF loader.
@@ -19,6 +19,8 @@ for example for a `FROM scratch` container.
 | `AMDGPU_INFO` ioctl on `/dev/dri/renderD*` | CU/SE/ROP counts, VRAM type and bus width, L0/L1/L2/Infinity Cache sizes, IP block versions (GC 12.0.1, VCN…), VBIOS name/part/date, usable VRAM and max allocation, **VRAM-lost (GPU reset) counter**, evictions, bytes moved, CPU page faults |
 | `/sys/class/kfd/kfd/proc/*` | ROCm/HIP/OpenCL compute processes: VRAM, SDMA time, eviction time, CU occupancy, SVM faults and migrations |
 | `/proc/*/fdinfo/*` (opt-in) | per-process engine time and VRAM/GTT use for graphics clients |
+| `k10temp`, `amd_pstate`, `amd_x3d_vcache` | AMD CPU: Tctl and per-CCD temperature, P-state mode, energy preference, preferred-core ranking, 3D V-Cache mode |
+| `/sys/class/powercap` (opt-in) | AMD CPU package energy (RAPL); see [CPU power](#cpu-power) |
 
 The `AMDGPU_INFO` queries are the ones libdrm_amdgpu and Mesa make, issued with a plain
 `ioctl(2)` from Go: the same data `amd-smi` shows for a consumer card, without ROCm.
@@ -56,9 +58,36 @@ Flags (write booleans as `--option=false`; `--option false` is refused):
 | `--collector.power-profile` | `true` | the costliest read here (SMU table transfers on RDNA3/4) |
 | `--collector.process-limit` | `100` | max processes per fdinfo/kfd collector, largest memory first |
 | `--collector.serial-number` | `false` | add the board serial number to `amdgpu_card_info` |
+| `--collector.cpu` | `true` | AMD CPU temperatures and settings; no privileges needed |
+| `--collector.cpu-power` | `false` | CPU package energy; needs read access to a root-only file, see [CPU power](#cpu-power) |
 | `--collector.wake-suspended` | `false` | read a runtime-suspended GPU (this wakes it) |
 | `--path.sysfs` / `--path.procfs` / `--path.dev` | `/sys` / `/proc` / `/dev` | for containers |
 | `--log.level` | `info` | |
+
+## CPU power
+
+Package energy comes from the kernel's RAPL counter. Only root can read it, because precise
+energy readings can leak secrets from other processes
+([PLATYPUS](https://platypusattack.com/), CVE-2020-12912), so it is off by default. The
+exporter reuses results for one second, which limits how finely anyone can sample it, but
+restrict who can reach the endpoint before turning it on.
+
+To enable it without giving the exporter any capability, let one dedicated group read the
+counter. Create the group with `sudo groupadd --system rapl`, then run
+`sudo systemctl edit amdgpu_exporter` and add:
+
+```ini
+[Service]
+SupplementaryGroups=rapl
+ExecStartPre=+/bin/sh -c 'chgrp rapl /sys/class/powercap/intel-rapl:?/energy_uj && chmod g+r /sys/class/powercap/intel-rapl:?/energy_uj'
+```
+
+(The driver is called `intel-rapl` on AMD too.) Add `--collector.cpu-power` to the arguments
+file and restart the service. `amdcpu_rapl_success` is 1 when it works, and
+`rate(amdcpu_package_energy_joules_total[1m])` is the package power in watts.
+
+Per-core energy isn't reported: on AMD the kernel's `core` zone reads a single core's
+counter, not the total of all cores.
 
 ## Packages
 
@@ -109,6 +138,8 @@ amdgpu_smu_throttle_active == 1                         # what's throttling righ
 increase(amdgpu_vram_lost_total[1h]) > 0                # the GPU reset and lost VRAM
 rate(amdgpu_pcie_replays_total[5m]) > 0                 # PCIe link errors (riser/slot)
 rate(amdgpu_buffer_evictions_total[5m])                 # VRAM pressure
+amdcpu_temperature_celsius{sensor="tctl"}               # CPU temperature
+rate(amdcpu_package_energy_joules_total[1m])            # CPU package watts (opt-in)
 sum by (comm) (rate(amdgpu_process_engine_seconds_total{engine="gfx"}[1m]))
 ```
 

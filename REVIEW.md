@@ -349,6 +349,16 @@ KFD is the kernel half of ROCm, and its per-process files are mode 0444
 | 119–121 | `evicted_ms` is a software counter, safe to read always. |
 | 122–129 | SVM counters (`faults`, `page_in`, `page_out`) are taken only if all three read cleanly, so a partial set isn't exported. |
 
+## 10d. `internal/amdcpu/amdcpu.go` and `internal/collector/cpu.go` — AMD CPU
+
+- The CPU is recognised from `modalias` in `/sys/devices/system/cpu`, because the unit's
+  `ProcSubset=pid` hides `/proc/cpuinfo`. On any other vendor's CPU the collector adds nothing.
+- The RAPL `core` zone is skipped: AMD counts core energy per core and powercap reads one
+  core's counter. Only `package-N` is exported.
+- The package counter wraps at about 65.5 kJ. Prometheus treats that as a counter reset, so
+  `rate()` loses at most one scrape interval of energy per wrap.
+- An unreadable counter gives `amdcpu_rapl_success 0` and one log line, not a scrape error.
+
 ## 11. Tests
 
 - `amdgpu_test.go`: decodes the C-generated v1.3 blob (every field), the v1.1 truncation

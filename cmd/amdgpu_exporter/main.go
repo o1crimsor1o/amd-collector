@@ -1,5 +1,6 @@
 // Command amdgpu_exporter exposes AMD GPU metrics to Prometheus by reading the
-// amdgpu driver's sysfs, hwmon, ioctl, KFD and fdinfo interfaces directly.
+// amdgpu driver's sysfs, hwmon, ioctl, KFD and fdinfo interfaces directly. It
+// also reports AMD CPU temperatures and power settings from sysfs.
 package main
 
 import (
@@ -45,6 +46,8 @@ func main() {
 		profile  = flag.Bool("collector.power-profile", true, "Report the active pp_power_profile_mode workload profile.")
 		procLim  = flag.Int("collector.process-limit", 100, "Maximum processes reported per per-process collector (fdinfo, kfd), largest memory first; 0 means unlimited.")
 		serial   = flag.Bool("collector.serial-number", false, "Include the board serial number in amdgpu_card_info.")
+		cpu      = flag.Bool("collector.cpu", true, "Report AMD CPU temperatures, amd_pstate settings and 3D V-Cache mode.")
+		cpuPower = flag.Bool("collector.cpu-power", false, "Report CPU package energy from RAPL. Needs read access to energy_uj, which is root-only by default.")
 		logLevel = flag.String("log.level", "info", "Log level: debug, info, warn or error.")
 		showVer  = flag.Bool("version", false, "Print version and exit.")
 	)
@@ -76,6 +79,10 @@ func main() {
 	if *procLim < 0 {
 		usageError("--collector.process-limit must not be negative")
 	}
+	if *cpuPower && !*cpu {
+		usageError("--collector.cpu-power needs --collector.cpu")
+	}
+
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lvl}))
 
 	col := collector.New(collector.Config{
@@ -92,6 +99,8 @@ func main() {
 		PowerProfile:  *profile,
 		ProcessLimit:  *procLim,
 		SerialNumber:  *serial,
+		CPU:           *cpu,
+		CPUPower:      *cpuPower,
 	}, log)
 
 	mux := http.NewServeMux()
