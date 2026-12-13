@@ -1,7 +1,7 @@
 # Maintainer: Scott <166033026+o1crimsor1o at users dot noreply dot github dot com>
 
 pkgname=amd-collector
-pkgver=0.5.0
+pkgver=0.5.1
 pkgrel=1
 pkgdesc='Prometheus exporter for AMD GPUs and CPUs (no ROCm needed)'
 arch=('x86_64' 'aarch64')

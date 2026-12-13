@@ -197,6 +197,33 @@ func TestScanFdinfo(t *testing.T) {
 	}
 }
 
+// With only CAP_SYS_PTRACE, another user's fd directory is unreadable but its
+// fdinfo isn't; the process must still be found, and non-DRM fds ignored.
+func TestScanFdinfoWithoutFdAccess(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores file modes")
+	}
+	proc := t.TempDir()
+	mkProc(t, proc, "100", "game", map[string]string{
+		"5": "/dev/dri/renderD128",
+		"8": "/home/x/file",
+	}, map[string]string{
+		"5": "drm-driver:\tamdgpu\ndrm-client-id:\t7\ndrm-pdev:\t0000:03:00.0\ndrm-engine-gfx:\t1000 ns\n",
+		"8": "pos:\t0\nflags:\t02100002\n",
+	})
+	fd := filepath.Join(proc, "100", "fd")
+	must(t, os.Chmod(fd, 0))
+	t.Cleanup(func() { must(t, os.Chmod(fd, 0o755)) })
+
+	clients, err := ScanFdinfo(proc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(clients) != 1 || clients[0].Comm != "game" || clients[0].Engine["gfx"] != 1000 {
+		t.Errorf("got %+v, want one client \"game\" with 1000 ns", clients)
+	}
+}
+
 func mkProc(t *testing.T, proc, pid, comm string, fds, infos map[string]string) {
 	t.Helper()
 	dir := filepath.Join(proc, pid)

@@ -34,9 +34,9 @@ type Client struct {
 
 var memKinds = []string{"memory", "total", "shared", "resident", "purgeable", "active"}
 
-// ScanFdinfo walks <procfs>/*/fd, keeps file descriptors that point at
-// /dev/dri/*, and parses their fdinfo using the keys documented in the
-// kernel's Documentation/gpu/drm-usage-stats.rst.
+// ScanFdinfo finds every process's open DRM file descriptors and parses their
+// fdinfo using the keys documented in the kernel's
+// Documentation/gpu/drm-usage-stats.rst.
 //
 // Without root or CAP_SYS_PTRACE only the caller's own processes are visible;
 // the others fail with EACCES and are skipped.
@@ -62,18 +62,28 @@ func ScanFdinfo(procfs string) ([]Client, error) {
 			continue // not a process directory
 		}
 		pdir := filepath.Join(procfs, e.Name())
+		// fd/ is readable only by the process's own user (mode 0500), which
+		// CAP_SYS_PTRACE doesn't override. fdinfo/ is world-readable and
+		// guarded by a ptrace check alone, so fall back to listing that.
 		fds, err := os.ReadDir(filepath.Join(pdir, "fd"))
+		haveTargets := err == nil
+		if !haveTargets {
+			fds, err = os.ReadDir(filepath.Join(pdir, "fdinfo"))
+		}
 		if err != nil {
 			continue // EACCES, or the process has exited
 		}
 
 		var comm string
 		for _, fd := range fds {
-			// Check the fd target before reading fdinfo: most fds are not
-			// GPU fds, and readlink is cheaper than open+read.
-			target, err := os.Readlink(filepath.Join(pdir, "fd", fd.Name()))
-			if err != nil || !strings.HasPrefix(target, "/dev/dri/") {
-				continue
+			// Check the fd target before reading fdinfo when possible: most fds
+			// are not GPU fds, and readlink is cheaper than open+read. Without
+			// targets, the driver check below does the filtering.
+			if haveTargets {
+				target, err := os.Readlink(filepath.Join(pdir, "fd", fd.Name()))
+				if err != nil || !strings.HasPrefix(target, "/dev/dri/") {
+					continue
+				}
 			}
 			info, err := parseFdinfo(filepath.Join(pdir, "fdinfo", fd.Name()))
 			if err != nil || info.driver != "amdgpu" || info.pdev == "" {

@@ -6,7 +6,7 @@
 # Also the repository name: GitHub's /archive/vX.Y.Z.tar.gz unpacks to
 # $(NAME)-X.Y.Z/, and `make dist` matches that.
 NAME     := amd-collector
-VERSION  ?= 0.5.0
+VERSION  ?= 0.5.1
 GO       ?= go
 
 PREFIX   ?= /usr/local
