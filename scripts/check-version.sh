@@ -20,13 +20,13 @@ check() { # file, found
 }
 
 check Makefile "$make_v"
-check packaging/rpm/amdgpu-exporter.spec "$(sed -n 's/^Version: *//p' packaging/rpm/amdgpu-exporter.spec)"
-check "packaging/rpm/amdgpu-exporter.spec %changelog" \
-	"$(sed -n '/^%changelog/{n;s/.* - \([^-]*\)-[0-9]*$/\1/p;q}' packaging/rpm/amdgpu-exporter.spec)"
+check packaging/rpm/amd-collector.spec "$(sed -n 's/^Version: *//p' packaging/rpm/amd-collector.spec)"
+check "packaging/rpm/amd-collector.spec %changelog" \
+	"$(sed -n '/^%changelog/{n;s/.* - \([^-]*\)-[0-9]*$/\1/p;q}' packaging/rpm/amd-collector.spec)"
 check packaging/arch/PKGBUILD "$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)"
 check packaging/arch/.SRCINFO "$(sed -n 's/^\tpkgver = //p' packaging/arch/.SRCINFO)"
 check packaging/debian/changelog "$(sed -n '1s/^[^(]*(\([^-)]*\)-[^)]*).*/\1/p' packaging/debian/changelog)"
-check man/amdgpu_exporter.1 "$(sed -n 's/^\.TH .*"amdgpu_exporter \([^"]*\)".*/\1/p' man/amdgpu_exporter.1)"
+check man/amd-collector.1 "$(sed -n 's/^\.TH .*"amd-collector \([^"]*\)".*/\1/p' man/amd-collector.1)"
 
 if [ "$fail" -ne 0 ]; then
 	echo "fix with: scripts/bump-version.sh $want" >&2

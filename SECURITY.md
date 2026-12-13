@@ -1,7 +1,8 @@
-# amd-collector / amdgpu_exporter 0.3.0: security review
+# amd-collector 0.3.0: security review
 
 A line-by-line security review of the exporter, its systemd unit and its packaging.
-Line numbers refer to the files in this release. `REVIEW.md` is the general code
+Line numbers refer to the files as of 0.3.0 and have moved since; file names and findings
+are kept current. `REVIEW.md` is the general code
 walkthrough; this document covers only what matters for security.
 
 **Reporting a vulnerability:** use *Security → Report a vulnerability* (private advisory)
@@ -51,7 +52,7 @@ Severity reflects a homelab or single-tenant host, with the endpoint reachable f
 | S6 | Low | No transport encryption available. | **Fixed:** `--web.tls-*`, TLS ≥ 1.2 (main.go L33–34, L112, L123) |
 | S7 | Low | `parseSize` wrapped on overflow (`n << 30`), turning a huge value into a small wrong one. Found by the fuzz seed. Kernel output can't trigger it. | **Fixed** fdinfo.go L226, test |
 | S8 | Low | The unit allowed `AF_UNIX` sockets and the whole of `/proc`, neither of which is needed. Forbidden syscalls killed the process (restart loop) instead of failing. | **Fixed** unit L47, L61, L67 |
-| S9 | Info | Docs bug: the TLS example used `${CREDENTIALS_DIRECTORY}` inside `AMDGPU_EXPORTER_ARGS`, which systemd doesn't expand a second time. | **Fixed** unit L33–36, env file |
+| S9 | Info | Docs bug: the TLS example used `${CREDENTIALS_DIRECTORY}` inside `AMD_COLLECTOR_ARGS`, which systemd doesn't expand a second time. | **Fixed** unit L33–36, env file |
 | S10 | Info | Render-node access (`DeviceAllow=char-drm rw`, group `render`) lets a *compromised* exporter submit GPU work, the same as any unprivileged desktop user on Arch, where render nodes are 0666. | **Accepted.** Turn it off with `--collector.ioctl=false` and, in a `systemctl edit` drop-in, empty `SupplementaryGroups=` and `DeviceAllow=` lines, which clear the packaged values (the KFD metrics may disappear too, because the driver checks access to the render node). Keep `DevicePolicy=closed`: without it every device is allowed. |
 | S14 | Medium | Flag parsing stops at the first non-flag word, so `--collector.fdinfo false --web.listen-address=127.0.0.1:9852` silently ignored the address and listened on all interfaces. | **Fixed** main.go L52–56, test `TestStrayArgumentRejected` |
 | S15 | Medium | The fix for S3 let a few looping clients hold every slot, so Prometheus got 503 for nearly every scrape. | **Fixed:** requests share a collection and reuse it for 1 s, and slots are released before the response is written (handler.go). More than `--web.max-requests` simultaneous clients can still cause some 503s, so restrict who can connect (§3). |
@@ -73,12 +74,12 @@ what the exporter is meant to read.
 
 1. **Restrict who can connect.** Do one of:
    - `--web.listen-address=127.0.0.1:9852` (Prometheus on the same host) or a tailnet address;
-   - add **both** `IPAddressDeny=any` and `IPAddressAllow=…` with `systemctl edit amdgpu_exporter`
+   - add **both** `IPAddressDeny=any` and `IPAddressAllow=…` with `systemctl edit amd-collector`
      (see unit L27–30; `IPAddressAllow=` alone restricts nothing), which systemd enforces
      with eBPF independent of the host firewall;
    - a host firewall rule.
 2. **TLS** if scrapes cross an untrusted network: add `LoadCredential=` (unit L37–38) with `systemctl edit`
-   and set the two `--web.tls-*` flags to `/run/credentials/amdgpu_exporter.service/…`.
+   and set the two `--web.tls-*` flags to `/run/credentials/amd-collector.service/…`.
    For authentication, put a reverse proxy (Caddy, nginx) in front.
 3. Set a **`sample_limit`** on the Prometheus job as a second guard against cardinality.
 4. Leave `--collector.serial-number` and `--collector.fdinfo` off unless you need them.
@@ -88,14 +89,14 @@ what the exporter is meant to read.
    group as the README shows. Don't use `CAP_DAC_READ_SEARCH`: it lets the exporter read
    every file it can see, not just the energy counter.
 6. Keep the packaged unit and put changes in a `systemctl edit` drop-in: upgrades replace
-   the unit itself. Check it with `systemd-analyze security amdgpu_exporter`,
+   the unit itself. Check it with `systemd-analyze security amd-collector`,
    which should report about 1.6 "OK".
 
 ---
 
 ## 4. Line-by-line review
 
-### 4.1 `cmd/amdgpu_exporter/main.go`: the network-facing surface
+### 4.1 `cmd/amd-collector/main.go`: the network-facing surface
 
 | Lines | Security relevance |
 |---|---|
@@ -121,7 +122,7 @@ what the exporter is meant to read.
 | 193–195 | The landing page is built once at startup from the admin-supplied path, HTML-escaped. No request data reaches it. |
 | 197–200 | Only exactly `/` serves the page. Everything else is 404, so there is no path-based content and no file serving. |
 
-#### `cmd/amdgpu_exporter/handler.go`: the metrics endpoint
+#### `cmd/amd-collector/handler.go`: the metrics endpoint
 
 | Lines | Security relevance |
 |---|---|
@@ -201,12 +202,12 @@ what the exporter is meant to read.
 | extra.go 21, 81 | Fixed globs under the device directory. |
 | extra.go 52, 102 | Anchored regexp and strict integer parsing. Fuzzed (`FuzzParsePowerProfiles`). |
 
-### 4.5 `packaging/systemd/amdgpu_exporter.service.in`
+### 4.5 `packaging/systemd/amd-collector.service.in`
 
 | Line | Directive | Why |
 |---|---|---|
 | 9 | `EnvironmentFile=-` | Root-owned arguments file. The `-` lets the service start without it. It holds no secrets (keys go via `LoadCredential=`). |
-| 10 | `ExecStart=… $AMDGPU_EXPORTER_ARGS` | Unquoted, so systemd word-splits it. It isn't run through a shell, so there is no shell-injection surface even if the file contains metacharacters. |
+| 10 | `ExecStart=… $AMD_COLLECTOR_ARGS` | Unquoted, so systemd word-splits it. It isn't run through a shell, so there is no shell-injection surface even if the file contains metacharacters. |
 | 11–12 | `Restart=on-failure`, 5 s | Recovers from crashes with a short delay, so a crash loop can't burn CPU. |
 | 17 | `DynamicUser=yes` | A fresh UID per start, owning no files. Implies `RemoveIPC=`, `PrivateTmp=` and read-only `/usr`/`/etc`. |
 | 18 | `SupplementaryGroups=render` | Only for opening `/dev/dri/renderD*` where it is 0660 (Debian/Ubuntu). See S10. |
@@ -237,7 +238,7 @@ Score: `systemd-analyze security` reports **1.6 OK**. The remaining ✗ items ar
 network access, other users' processes, `render` group and device ACL, no private users
 (which would unmap the `render` group). `IPAddressDeny` is opt-in.
 
-### 4.6 `packaging/amdgpu_exporter.env`
+### 4.6 `packaging/amd-collector.env`
 
 | Lines | Security relevance |
 |---|---|

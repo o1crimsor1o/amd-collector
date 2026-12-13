@@ -6,7 +6,7 @@
   },
   "spec": {
     "title": "AMD GPU & CPU",
-    "description": "AMD GPU and CPU metrics from amd-collector (amdgpu_exporter). https://github.com/o1crimsor1o/amd-collector",
+    "description": "AMD GPU and CPU metrics from amd-collector. https://github.com/o1crimsor1o/amd-collector",
     "tags": [
       "amd",
       "gpu",
@@ -75,12 +75,12 @@
               "name": "${datasource}"
             },
             "spec": {
-              "query": "label_values(amdgpu_exporter_build_info, instance)",
+              "query": "label_values(amd_collector_build_info, instance)",
               "qryType": 1,
               "refId": "PrometheusVariableQueryEditor-VariableQuery"
             }
           },
-          "definition": "label_values(amdgpu_exporter_build_info, instance)",
+          "definition": "label_values(amd_collector_build_info, instance)",
           "regex": "",
           "sort": "alphabeticalAsc",
           "options": [],
@@ -5141,7 +5141,7 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "expr": "amdgpu_scrape_duration_seconds{instance=\"$instance\"}",
+                        "expr": "amd_collector_scrape_duration_seconds{instance=\"$instance\"}",
                         "legendFormat": "Collection",
                         "instant": false,
                         "range": true,

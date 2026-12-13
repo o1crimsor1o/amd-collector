@@ -1,4 +1,4 @@
-// Command amdgpu_exporter exposes AMD GPU metrics to Prometheus by reading the
+// Command amd-collector exposes AMD GPU metrics to Prometheus by reading the
 // amdgpu driver's sysfs, hwmon, ioctl, KFD and fdinfo interfaces directly. It
 // also reports AMD CPU temperatures and power settings from sysfs.
 package main
@@ -59,7 +59,7 @@ func main() {
 	}
 
 	if *showVer {
-		fmt.Printf("amdgpu_exporter %s (%s)\n", version, runtime.Version())
+		fmt.Printf("amd-collector %s (%s)\n", version, runtime.Version())
 		return
 	}
 
@@ -200,8 +200,8 @@ func acceptsGzip(header string) bool {
 
 // landingPage serves a small HTML page at / that links to metricsPath.
 func landingPage(metricsPath string) http.HandlerFunc {
-	body := `<!doctype html><title>amdgpu_exporter</title>
-<h1>amdgpu_exporter</h1><p><a href="` + html.EscapeString(metricsPath) + `">Metrics</a></p>`
+	body := `<!doctype html><title>amd-collector</title>
+<h1>amd-collector</h1><p><a href="` + html.EscapeString(metricsPath) + `">Metrics</a></p>`
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)

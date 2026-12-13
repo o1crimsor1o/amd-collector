@@ -1,4 +1,4 @@
-Source: amdgpu-exporter
+Source: amd-collector
 Section: utils
 Priority: optional
 Maintainer: Scott <166033026+o1crimsor1o@users.noreply.github.com>
@@ -7,9 +7,11 @@ Standards-Version: 4.7.0
 Homepage: https://github.com/o1crimsor1o/amd-collector
 Rules-Requires-Root: no
 
-Package: amdgpu-exporter
+Package: amd-collector
 Architecture: linux-any
 Depends: ${misc:Depends}
+Conflicts: amdgpu-exporter (<< 0.5.0~)
+Replaces: amdgpu-exporter (<< 0.5.0~)
 Built-Using: ${misc:Built-Using}
 Description: Prometheus exporter for AMD GPUs and CPUs
  Reads the amdgpu kernel driver's sysfs, hwmon, gpu_metrics and DRM fdinfo
