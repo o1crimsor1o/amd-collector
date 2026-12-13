@@ -1,0 +1,60 @@
+# Extra required checks for pull requests into main (production).
+#
+# They live in their own workflow so they never run, or get skipped, for any
+# other event. GitHub counts a skipped job as a passing check and attaches it to
+# the commit, so a skip from a push to develop could satisfy the same commit's
+# pull request into main. Job names are required checks in .github/rulesets/.
+name: Production
+
+on:
+  pull_request:
+    branches: [main]
+    # edited: also run when an open pull request is retargeted to main.
+    types: [opened, synchronize, reopened, edited]
+
+# Least privilege: the token can only read the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: production-${{ github.ref }}
+  cancel-in-progress: true
+
+# See ci.yml for why the shell is explicit.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  fuzz:
+    name: fuzz
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: make fuzz FUZZTIME=20s
+
+  production-source:
+    name: production-source
+    # Production (main) only accepts pull requests from develop.
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require develop as the source branch
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REPO" != "$BASE_REPO" ] || [ "$HEAD_REF" != "develop" ]; then
+            echo "::error::Pull requests into main must come from $BASE_REPO:develop, not $HEAD_REPO:$HEAD_REF"
+            exit 1
+          fi

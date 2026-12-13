@@ -343,6 +343,80 @@ func TestCollectIoctlOpenFails(t *testing.T) {
 	}
 }
 
+// lostDevice opens but refuses every query, like a GPU that fell off the bus.
+type lostDevice struct{}
+
+// Query always fails with ENODEV.
+func (lostDevice) Query(uint32, []byte, ...uint32) error { return syscall.ENODEV }
+
+// Close does nothing.
+func (lostDevice) Close() error { return nil }
+
+// ioctl_success must be 0 when the node opens but queries fail: ENODEV isn't
+// counted as a scrape error, so nothing else would show it.
+func TestCollectIoctlQueriesFail(t *testing.T) {
+	out := scrapeText(t, Config{SysfsPath: buildFakeSysfs(t), Ioctl: true,
+		OpenDevice: func(string) (amdgpu.InfoQuerier, error) { return lostDevice{}, nil }})
+	if !strings.Contains(out, `amdgpu_ioctl_success{card="card1",pci="0000:03:00.0"} 0`+"\n") {
+		t.Error("want ioctl_success 0")
+	}
+}
+
+// Across scrapes, closing a DRM client must not lower the engine counter, and
+// memory regions that are all zero are left out except vram and gtt.
+func TestCollectFdinfo(t *testing.T) {
+	root := buildFakeSysfs(t)
+	proc := filepath.Join(root, "proc")
+	dir := filepath.Join(proc, "77")
+	for _, d := range []string{"fd", "fdinfo"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("comm", "game\n")
+	write("stat", "77 (a) b) S"+strings.Repeat(" 1", 18)+" 5000 1\n")
+	for fd, ns := range map[string]string{"3": "4000000000", "4": "1000000000"} {
+		if err := os.Symlink("/dev/dri/renderD128", filepath.Join(dir, "fd", fd)); err != nil {
+			t.Fatal(err)
+		}
+		write("fdinfo/"+fd, "drm-driver:\tamdgpu\ndrm-client-id:\t"+fd+"\ndrm-pdev:\t0000:03:00.0\n"+
+			"drm-engine-gfx:\t"+ns+" ns\ndrm-total-vram:\t0\ndrm-total-gds:\t0\ndrm-total-cpu:\t4 KiB\n")
+	}
+
+	col := New(Config{SysfsPath: root, ProcfsPath: proc, Fdinfo: true}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	scrape := func() string {
+		t.Helper()
+		var buf bytes.Buffer
+		if err := col.Collect().Write(&buf); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	const id = `card="card1",pci="0000:03:00.0",pid="77",comm="game"`
+	engine := `amdgpu_process_engine_seconds_total{` + id + `,engine="gfx"} 5` + "\n"
+	out := scrape()
+	for _, w := range []string{engine, id + `,region="vram",kind="total"} 0`, id + `,region="cpu",kind="total"} 8192`} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %s in:\n%s", w, out)
+		}
+	}
+	if strings.Contains(out, `region="gds"`) {
+		t.Error("all-zero gds region should be omitted")
+	}
+	if err := os.Remove(filepath.Join(dir, "fd", "4")); err != nil {
+		t.Fatal(err)
+	}
+	if out := scrape(); !strings.Contains(out, engine) {
+		t.Errorf("engine counter changed after a client closed:\n%s", out)
+	}
+}
+
 func TestProcessLimitAndSerial(t *testing.T) {
 	root := buildFakeSysfs(t)
 	add := func(pid, vram string) {

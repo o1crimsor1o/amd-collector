@@ -3,6 +3,9 @@ amdgpu-exporter (0.3.0-1) unstable; urgency=medium
   * Security hardening: label UTF-8 sanitising, bounded concurrent scrapes,
     panic-safe scrape lock, process series limit, opt-in serial number,
     optional TLS, stricter systemd sandbox.
+  * Scrapes share one collection, so a flood of clients can't starve Prometheus.
+  * Refuse stray arguments, which used to silently drop the options after them.
+  * Engine time counters no longer drop when a process closes a DRM client.
   * Add amdgpu_exporter(1) man page.
   * Source moved to github.com/o1crimsor1o/amd-collector.
 

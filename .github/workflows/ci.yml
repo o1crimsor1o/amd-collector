@@ -1,4 +1,5 @@
 # CI for every push to develop/main and every pull request into them.
+# Checks that only apply to pull requests into main are in production.yml.
 # Job names are referenced by the rulesets in .github/rulesets/: renaming a
 # job means updating its required status check there too.
 name: CI
@@ -66,40 +67,6 @@ jobs:
         with:
           go-version-input: stable
           go-package: ./...
-
-  fuzz:
-    name: fuzz
-    # Only gates production: PRs into main. Skipped jobs count as passing.
-    if: github.event.repository.private == false && github.event_name == 'pull_request' && github.base_ref == 'main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: stable
-          cache: false
-      - run: make fuzz FUZZTIME=20s
-
-  production-source:
-    name: production-source
-    # Production (main) only accepts pull requests from develop.
-    if: github.event.repository.private == false && github.event_name == 'pull_request' && github.base_ref == 'main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    steps:
-      - name: Require develop as the source branch
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          BASE_REPO: ${{ github.repository }}
-        run: |
-          if [ "$HEAD_REPO" != "$BASE_REPO" ] || [ "$HEAD_REF" != "develop" ]; then
-            echo "::error::Pull requests into main must come from $BASE_REPO:develop, not $HEAD_REPO:$HEAD_REF"
-            exit 1
-          fi
 
   packages:
     name: packages

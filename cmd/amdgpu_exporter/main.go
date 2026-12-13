@@ -3,7 +3,6 @@
 package main
 
 import (
-	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -15,14 +14,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path"
 	"runtime"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/o1crimsor1o/amd-collector/internal/collector"
-	"github.com/o1crimsor1o/amd-collector/internal/expo"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -31,10 +29,10 @@ var version = "dev"
 func main() {
 	var (
 		listen   = flag.String("web.listen-address", ":9852", "Address to listen on.")
-		path     = flag.String("web.telemetry-path", "/metrics", "Path under which to expose metrics.")
+		metrics  = flag.String("web.telemetry-path", "/metrics", "Path under which to expose metrics.")
 		tlsCert  = flag.String("web.tls-cert-file", "", "TLS certificate (PEM). Serve HTTPS when set together with --web.tls-key-file.")
 		tlsKey   = flag.String("web.tls-key-file", "", "TLS private key (PEM).")
-		maxReqs  = flag.Int("web.max-requests", 4, "Maximum scrapes waiting or running at once; more get HTTP 503.")
+		maxReqs  = flag.Int("web.max-requests", 64, "Maximum requests waiting for a collection at once; more get HTTP 503.")
 		sysfs    = flag.String("path.sysfs", "/sys", "sysfs mount point.")
 		procfs   = flag.String("path.procfs", "/proc", "procfs mount point.")
 		devfs    = flag.String("path.dev", "/dev", "devfs mount point (for /dev/dri/renderD*).")
@@ -51,6 +49,11 @@ func main() {
 		showVer  = flag.Bool("version", false, "Print version and exit.")
 	)
 	flag.Parse()
+	// Parsing stops at the first non-flag word, so "--collector.fdinfo false
+	// --web.listen-address=..." would silently drop the listen address.
+	if flag.NArg() > 0 {
+		usageError("unexpected argument %q: write boolean options as --option=false", flag.Arg(0))
+	}
 
 	if *showVer {
 		fmt.Printf("amdgpu_exporter %s (%s)\n", version, runtime.Version())
@@ -63,6 +66,9 @@ func main() {
 	}
 	if (*tlsCert == "") != (*tlsKey == "") {
 		usageError("--web.tls-cert-file and --web.tls-key-file must be given together")
+	}
+	if err := validatePath(*metrics); err != nil {
+		usageError("invalid --web.telemetry-path: %v", err)
 	}
 	if *maxReqs < 1 {
 		usageError("--web.max-requests must be at least 1")
@@ -89,9 +95,9 @@ func main() {
 	}, log)
 
 	mux := http.NewServeMux()
-	mux.Handle(*path, metricsHandler(col.Collect, *maxReqs, log))
-	if *path != "/" {
-		mux.HandleFunc("/", landingPage(*path))
+	mux.Handle(*metrics, metricsHandler(col.Collect, *maxReqs, log))
+	if *metrics != "/" {
+		mux.HandleFunc("/", landingPage(*metrics))
 	}
 
 	srv := &http.Server{
@@ -112,7 +118,7 @@ func main() {
 	errc := make(chan error, 1)
 	go func() {
 		useTLS := *tlsCert != ""
-		log.Info("listening", "address", *listen, "path", *path, "tls", useTLS, "version", version)
+		log.Info("listening", "address", *listen, "path", *metrics, "tls", useTLS, "version", version)
 		if useTLS {
 			errc <- srv.ListenAndServeTLS(*tlsCert, *tlsKey)
 		} else {
@@ -136,56 +142,26 @@ func main() {
 	}
 }
 
+// usageError prints a message about invalid command-line use and exits with status 2.
 func usageError(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
 	os.Exit(2)
 }
 
-// metricsHandler runs one collection per request, one at a time. At most
-// maxReqs requests may be waiting or running; the rest get 503 straight away,
-// so a flood of connections can't pile up goroutines behind a slow scrape.
-func metricsHandler(collect func() *expo.Set, maxReqs int, log *slog.Logger) http.Handler {
-	var pending atomic.Int32
-	sem := make(chan struct{}, 1)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			w.Header().Set("Allow", "GET, HEAD")
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		if pending.Add(1) > int32(maxReqs) {
-			pending.Add(-1)
-			http.Error(w, "too many concurrent scrapes", http.StatusServiceUnavailable)
-			return
-		}
-		defer pending.Add(-1)
-
-		select {
-		case sem <- struct{}{}:
-		case <-r.Context().Done():
-			return // client gave up while waiting
-		}
-		// Released by defer, so a panic inside collect (recovered by
-		// net/http) can't leave every later scrape blocked forever.
-		set := func() *expo.Set {
-			defer func() { <-sem }()
-			return collect()
-		}()
-
-		w.Header().Set("Content-Type", expo.ContentType)
-		var out io.Writer = w
-		if acceptsGzip(r.Header.Get("Accept-Encoding")) {
-			w.Header().Set("Content-Encoding", "gzip")
-			w.Header().Add("Vary", "Accept-Encoding")
-			gz := gzip.NewWriter(w)
-			defer gz.Close()
-			out = gz
-		}
-		if err := set.Write(out); err != nil {
-			// Usually the client went away mid-response.
-			log.Debug("writing response", "err", err)
-		}
-	})
+// validatePath checks that p can be registered as a literal ServeMux path.
+// ServeMux panics on malformed patterns and gives braces and spaces a special
+// meaning, so those are rejected here with a readable error.
+func validatePath(p string) error {
+	if !strings.HasPrefix(p, "/") {
+		return fmt.Errorf("%q must start with /", p)
+	}
+	if strings.ContainsAny(p, "{}?#% \t\r\n") {
+		return fmt.Errorf("%q must not contain spaces or any of {}?#%%", p)
+	}
+	if clean := path.Clean(p); p != clean && p != clean+"/" {
+		return fmt.Errorf("%q is not a clean path, use %q", p, clean)
+	}
+	return nil
 }
 
 // securityHeaders sets headers that stop browsers from sniffing the text
@@ -213,6 +189,7 @@ func acceptsGzip(header string) bool {
 	return false
 }
 
+// landingPage serves a small HTML page at / that links to metricsPath.
 func landingPage(metricsPath string) http.HandlerFunc {
 	body := `<!doctype html><title>amdgpu_exporter</title>
 <h1>amdgpu_exporter</h1><p><a href="` + html.EscapeString(metricsPath) + `">Metrics</a></p>`

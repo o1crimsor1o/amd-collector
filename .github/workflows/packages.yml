@@ -81,7 +81,9 @@ jobs:
     name: rpm
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    container: fedora:latest
+    # Pinned by digest like the actions: this image builds what we ship.
+    # Update by hand (Dependabot doesn't track job containers).
+    container: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
     steps:
       - name: Install Fedora build tools
         run: dnf install -y --setopt=install_weak_deps=False git golang make rpm-build systemd-rpm-macros groff-base tar gzip findutils
@@ -111,10 +113,14 @@ jobs:
     name: arch
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    container: archlinux:base-devel
+    # Pinned by digest, see the rpm job; pacman -Syu below brings it up to date.
+    container: archlinux:base-devel@sha256:4ae23828f35c51930f5c86bb48832100e371907cd9762bd1a1ff5dcee6dae062
     steps:
       - name: Install Arch build tools
-        run: pacman -Syu --noconfirm --needed git go groff namcap
+        run: |
+          # An old pinned image may lack keys that newer packages are signed with.
+          pacman -Sy --noconfirm --needed archlinux-keyring
+          pacman -Su --noconfirm --needed git go groff namcap
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

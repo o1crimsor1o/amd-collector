@@ -30,7 +30,10 @@ is given.
 .SH OPTIONS
 Options take one or two leading dashes.
 Boolean options are turned off with
-.BR \-\-option=false .
+.BR \-\-option=false ;
+the form
+.B \-\-option false
+is refused.
 .SS Web
 .TP
 .BI \-\-web.listen\-address= address
@@ -56,11 +59,12 @@ the exporter serves HTTPS (TLS 1.2 or later).
 PEM private key.
 .TP
 .BI \-\-web.max\-requests= n
-Maximum scrapes running or waiting at once.
-Scrapes run one at a time; beyond
+Maximum requests waiting for a collection at once; beyond
 .I n
-requests are refused with HTTP 503.
-Default: 4.
+they are refused with HTTP 503.
+Requests that arrive during a collection, or within one second after it,
+share its result.
+Default: 64.
 .SS Collectors
 .TP
 .BR \-\-collector.gpu\-metrics " (default: on)"
@@ -183,7 +187,7 @@ Increases when a GPU reset loses VRAM contents.
 PCIe link\-layer replays; a rising count indicates signal\-integrity problems.
 .TP
 .B amdgpu_ioctl_success
-0 if the render node could not be opened.
+0 if the render node could not be opened or did not answer queries.
 .TP
 .B amdgpu_scrape_errors
 Unexpected read or parse errors for a GPU during the last scrape.
@@ -232,14 +236,19 @@ The endpoint has no authentication.
 It exposes hardware identity and, with the kfd and fdinfo collectors,
 the PIDs and names of processes using the GPU.
 Listen on an address only the Prometheus server can reach, restrict
-clients with a firewall or the unit's
+clients with a firewall or with both
+.B IPAddressDeny=any
+and
 .B IPAddressAllow=
-setting, or enable TLS and put an authenticating reverse proxy in front.
+in a drop\-in
+.RB ( "systemctl edit amdgpu_exporter" ;
+.B IPAddressAllow=
+alone restricts nothing), or enable TLS and put an authenticating reverse proxy in front.
 .PP
 The supplied systemd unit runs the exporter as a transient unprivileged user
 .RB ( DynamicUser= )
 with no capabilities, a read\-only file system, a system\-call allowlist,
-and access to no devices except DRM render nodes.
+and access to no devices except DRM devices.
 See
 .I SECURITY.md
 in the documentation directory for the full review.

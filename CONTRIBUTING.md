@@ -93,4 +93,9 @@ Already done if `develop` exists and Settings → Rules lists three rulesets.
 Required checks are matched **by job name**. Renaming a job in `.github/workflows/` means
 updating `.github/rulesets/main.json` and re-running `scripts/setup-github.sh`, or every PR
 into `main` will wait forever for a check that no longer exists. Actions are pinned to
-commit SHAs, and Dependabot proposes updates to `develop` weekly.
+commit SHAs, and Dependabot proposes updates to `develop` weekly. The Fedora and Arch build
+images in `packages.yml` are pinned by digest; Dependabot doesn't update those, so refresh
+them by hand before a release.
+
+Checks that only apply to PRs into `main` belong in `production.yml`, not behind an `if:` in
+`ci.yml`: GitHub counts a skipped job as a passing check.

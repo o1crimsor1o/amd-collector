@@ -41,12 +41,17 @@ type Config struct {
 	OpenDevice func(path string) (amdgpu.InfoQuerier, error)
 }
 
-// Collector reads every amdgpu card on each call to Collect. It keeps no
-// state between scrapes, so it is safe to call from several goroutines.
+// Collector reads every amdgpu card on each call to Collect. Nothing about the
+// GPU is cached between scrapes; the only state is which warnings were logged
+// and the per-process engine totals. Collect is safe to call from several
+// goroutines.
 type Collector struct {
 	cfg    Config
 	log    *slog.Logger
 	warned sync.Map // render node paths already warned about
+
+	fdinfoMu sync.Mutex   // held across scan and update, so scans are applied in order
+	engines  engineTotals // guarded by fdinfoMu
 }
 
 // New returns a Collector.
@@ -401,8 +406,22 @@ func (c *Collector) collectGPUMetrics(s *scrape) {
 	}
 }
 
-func (c *Collector) collectFdinfo(set *expo.Set, cards []amdgpu.Card) {
+// scanFdinfo scans fdinfo and replaces each client's Engine with a running
+// total that doesn't drop when the process closes a DRM client.
+func (c *Collector) scanFdinfo() ([]amdgpu.Client, error) {
+	c.fdinfoMu.Lock()
+	defer c.fdinfoMu.Unlock()
 	clients, err := amdgpu.ScanFdinfo(c.cfg.ProcfsPath)
+	if err != nil {
+		return nil, err
+	}
+	c.engines.update(clients)
+	return clients, nil
+}
+
+// collectFdinfo reports per-process engine time and memory from fdinfo.
+func (c *Collector) collectFdinfo(set *expo.Set, cards []amdgpu.Card) {
+	clients, err := c.scanFdinfo()
 	if err != nil {
 		c.log.Error("scanning fdinfo", "err", err)
 		return
@@ -424,7 +443,16 @@ func (c *Collector) collectFdinfo(set *expo.Set, cards []amdgpu.Card) {
 		for engine, ns := range cl.Engine {
 			s.emit(mProcEngine, float64(ns)/1e9, "pid", pid, "comm", cl.Comm, "engine", engine)
 		}
+		used := map[string]bool{"vram": true, "gtt": true}
 		for k, bytes := range cl.Memory {
+			used[k.Region] = used[k.Region] || bytes != 0
+		}
+		for k, bytes := range cl.Memory {
+			// Recent kernels list gds, gws, oa, doorbell and more for every
+			// process, nearly always all zero; skip those.
+			if !used[k.Region] {
+				continue
+			}
 			s.emit(mProcMemory, float64(bytes), "pid", pid, "comm", cl.Comm, "region", k.Region, "kind", k.Kind)
 		}
 	}
@@ -476,9 +504,12 @@ func (c *Collector) collectIoctl(s *scrape, path string) {
 		return
 	}
 	defer dev.Close()
-	s.emit(mIoctlOK, 1)
 
-	if di, err := amdgpu.QueryDeviceInfo(dev); err == nil {
+	// Every supported kernel answers DEV_INFO, so it shows whether queries
+	// work at all. A lost or resetting GPU can still be opened.
+	di, err := amdgpu.QueryDeviceInfo(dev)
+	s.emit(mIoctlOK, b2f(err == nil))
+	if err == nil {
 		gfx := ""
 		if _, ip, err := amdgpu.QueryHWIP(dev, 0); err == nil && ip != nil {
 			gfx = ip.Version()

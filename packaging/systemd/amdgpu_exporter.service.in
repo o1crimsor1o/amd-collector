@@ -19,13 +19,13 @@ SupplementaryGroups=render
 DevicePolicy=closed
 DeviceAllow=char-drm rw
 CapabilityBoundingSet=
-# For --collector.fdinfo to see other users' processes (games, compositors),
-# replace the line above with these two:
+# Upgrades replace this file: put changes in "systemctl edit amdgpu_exporter".
+# For --collector.fdinfo to see other users' processes, add there:
 #CapabilityBoundingSet=CAP_SYS_PTRACE
 #AmbientCapabilities=CAP_SYS_PTRACE
 
-# The endpoint is unauthenticated. Restrict who can connect, e.g. to the
-# Prometheus host or a Tailscale/Headscale tailnet (100.64.0.0/10):
+# The endpoint is unauthenticated. Restrict who can connect by adding both
+# lines under [Service] in "systemctl edit" (Allow= alone restricts nothing):
 #IPAddressDeny=any
 #IPAddressAllow=localhost 192.0.2.10 100.64.0.0/10
 #

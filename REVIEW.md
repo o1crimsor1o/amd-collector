@@ -17,7 +17,7 @@ Security is covered separately and in more depth in `SECURITY.md`.
   `smu_cmn_init_soft_gpu_metrics(gpu_metrics, 1, 3)`. The same file drives Navi 48 and Navi 44.
 - `.deb` and `.rpm` were built for real here. For the PKGBUILD, its `build`, `check` and `package`
   functions ran with makepkg's own `LDFLAGS` exported. That run found a real bug, now fixed (Makefile L18–23).
-- The systemd unit's `systemd-analyze security` score is 1.4 ("OK").
+- The systemd unit's `systemd-analyze security` score is 1.6 ("OK").
 
 - **v0.2 additions:** the `AMDGPU_INFO` ioctl number (`0x40206445`), request layout
   and all four result structs were checked against `include/uapi/drm/amdgpu_drm.h`
@@ -38,7 +38,7 @@ Security is covered separately and in more depth in `SECURITY.md`.
    `0x00685000`. Otherwise it stays all-ones and the exporter omits the metric. Navi 48
    should be 14.0.3, so it may appear with current firmware. Its unit isn't documented for
    RDNA4, so it's exported raw.
-3. *Runtime PM.* `collectInfo` (collector.go L153–170) reads `vbios_version` and
+3. *Runtime PM.* `collectInfo` (collector.go L158–175) reads `vbios_version` and
    `unique_id` before checking suspend state, on the belief that they are cached and don't
    take a runtime-PM reference. On a laptop with a sleeping dGPU, confirm with
    `cat /sys/class/drm/cardN/device/power/runtime_status` across a few scrapes.
@@ -55,9 +55,8 @@ Security is covered separately and in more depth in `SECURITY.md`.
 6. The kernel copies `VCLK_0`/`DCLK_0` into `current_vclk1`/`current_dclk1` on SMU 14.0.2/3
    (see the kernel function cited above), so `clock="vclk1"` duplicates `vclk0` there. The
    exporter reports what the table says.
-7. Scrapes are serialised (main.go L163–173). If the GPU hangs and a sysfs read blocks in
-   D state, later scrapes wait. **v0.3:** at most `--web.max-requests` (default 4) may wait
-   or run, the rest get 503 at once, and a waiting client that disconnects stops waiting.
+7. Collections are serialised (handler.go L98–120). If the GPU hangs and a sysfs read blocks in
+   D state, later scrapes wait. **v0.3:** at most `--web.max-requests` (default 64) may wait, the rest get 503 at once, and a waiting client that disconnects stops waiting.
 8. `--collector.fdinfo` and the KFD metrics label series with `pid` and `comm`. That is
    high-cardinality churn in Prometheus. fdinfo is off by default. KFD is on, because
    compute processes are few and long-lived. Turn it off with `--collector.kfd=false`.
@@ -180,19 +179,20 @@ same source `nvtop` and `amdgpu_top` use.
 | Lines | What and why |
 |---|---|
 | 14–17 | Memory is keyed by `(kind, region)`. Newer kernels print `drm-total-vram`, `drm-resident-vram` and similar; older ones print `drm-memory-vram`. |
-| 21–27 | One row per *(process, GPU)*. |
-| 29 | Memory kinds from the spec. |
-| 53–57 | Only numeric `/proc` entries are processes. |
-| 59–62 | `fd/` of another user's process returns `EACCES` without `CAP_SYS_PTRACE`. It's skipped rather than treated as an error. |
-| 66–71 | `readlink` before reading fdinfo. A desktop has thousands of fds and a handful are `/dev/dri/*`, so this keeps the scan cheap. |
-| 72–75 | Parse, keeping only `amdgpu` clients with a PCI address. |
-| 76–82 | **Dedup by `drm-client-id`.** One DRM client can be reachable through several fds (`dup`, `fork`, fd passing), and counting each would multiply engine time. The test opens the same client twice to check this. |
-| 84–86 | `comm` is read lazily, only for processes that actually use the GPU. |
-| 87–102 | Sum across a process's distinct clients (a game plus its Vulkan layer can open more than one). |
-| 106–110 | Insertion order is returned so output is stable within a scrape. |
-| 119–125 | `parseFdinfo` reads the file. **v0.3:** the parsing moved into `parseFdinfoText` (L129–168) so it can be fuzzed without files. |
-| 129–168 | Line parser: `key:	value`. L145–148 handle `drm-engine-<name>` (ns), **skipping** `drm-engine-capacity-*`, which is a count and not a time. The default branch matches `drm-<kind>-<region>` against the allowed kinds, so `drm-cycles-*` and `amd-*` extras are ignored. It never fails: malformed lines are skipped. |
-| 171–198 | `parseSize`: bare bytes, or KiB/MiB/GiB. Unknown units are errors, never silently treated as bytes. **v0.3:** L194 rejects values that would overflow when shifted, instead of wrapping (SECURITY.md S7). |
+| 21–33 | One row per *(process, GPU)*. |
+| 35 | Memory kinds from the spec. |
+| 59–63 | Only numeric `/proc` entries are processes. |
+| 65–68 | `fd/` of another user's process returns `EACCES` without `CAP_SYS_PTRACE`. It's skipped rather than treated as an error. |
+| 72–77 | `readlink` before reading fdinfo. A desktop has thousands of fds and a handful are `/dev/dri/*`, so this keeps the scan cheap. |
+| 78–81 | Parse, keeping only `amdgpu` clients with a PCI address. |
+| 86–91 | **Dedup by `drm-client-id`.** One DRM client can be reachable through several fds (`dup`, `fork`, fd passing), and counting each would multiply engine time. The test opens the same client twice to check this. |
+| 96–98 | `comm` is read lazily, only for processes that actually use the GPU. |
+| 93–113 | Sum across a process's distinct clients (a game plus its Vulkan layer can open more than one). `ByClient` keeps them apart for the running totals in `enginetotals.go`. |
+| 127–145 | `startTime` tells a reused PID from the old process. |
+| 117–121 | Insertion order is returned so output is stable within a scrape. |
+| 151–157 | `parseFdinfo` reads the file. **v0.3:** the parsing moved into `parseFdinfoText` (L161–200) so it can be fuzzed without files. |
+| 161–200 | Line parser: `key:	value`. L177–180 handle `drm-engine-<name>` (ns), **skipping** `drm-engine-capacity-*`, which is a count and not a time. The default branch matches `drm-<kind>-<region>` against the allowed kinds, so `drm-cycles-*` and `amd-*` extras are ignored. It never fails: malformed lines are skipped. |
+| 203–230 | `parseSize`: bare bytes, or KiB/MiB/GiB. Unknown units are errors, never silently treated as bytes. **v0.3:** L226 rejects values that would overflow when shifted, instead of wrapping (SECURITY.md S7). |
 
 ## 8. `internal/collector/metrics.go` — the metric table
 
@@ -211,53 +211,54 @@ are handled by Prometheus.
 | Lines | What and why |
 |---|---|
 | 24–42 | `Config` is plain data. Every optional collector maps to a flag. `OpenDevice` is the seam for tests: nil means the real render node. v0.3 adds `ProcessLimit` and `SerialNumber`. |
-| 46–61 | **Stateless** collector: nothing about the GPU is cached between scrapes, so there is nothing to invalidate on GPU reset. The only state is `warned`, which makes sure an unopenable render node is logged once rather than every 15 s. `New` fills in defaults. |
-| 64–68 | One `Set` per scrape, with `add` as a local shorthand for exporter-level metrics. |
-| 69 | `build_info` with version and Go version, the standard pattern. |
-| 71–76 | A discovery failure is logged and exported as `discovery_success 0`, but the scrape still succeeds. That way you can alert on it instead of seeing a scrape-failure gap. |
-| 78–87 | Per card, recording which GPUs are awake (`active`), then fdinfo, then KFD. KFD needs `active` so it never reads hardware-backed files for a sleeping GPU. |
-| 89–92 | Duplicates should never happen. If they do, it's logged rather than silent. |
-| 97–103 | `scrape` holds per-card context so helpers don't need six parameters. |
-| 106–111 | `emit` always prepends `card` and `pci`. It builds a fresh slice each time, because appending to a shared `[]string{"card",…}` would alias the backing array between calls, a classic Go bug. |
-| 114–120 | `fail` silently ignores "not available" and counts the rest, at debug level so a misbehaving attribute doesn't flood the journal. |
-| 123–140 | `uint` and `str` read relative to the device directory. They return `ok` so call sites stay as one-line `if`s. |
-| 144–149 | Per-card scrape. It returns whether the card was awake. The deferred `emit` guarantees `amdgpu_scrape_errors` is reported even on the early return. |
-| 151 | Identity first, because it is safe on a suspended GPU. |
-| 156–161 | **Runtime PM guard.** On older kernels, reading `gpu_busy_percent`, hwmon and similar calls `pm_runtime_get_sync()` and wakes a BACO-suspended dGPU. Scraping every 15 s would keep it awake forever, costing about 10–30 W on a laptop or a second card. `runtime_status` is a PM-core attribute and doesn't wake anything. Everything below, including the ioctl, which wakes the GPU on open, runs only for awake cards. |
-| 163–165 | `power_dpm_force_performance_level` (`auto`, `manual`, `high`…) is useful for spotting a profile tool left in `manual`. |
-| 166–183 | Sub-collectors, each independently optional or absent. |
-| 185–213 | `card_info`, where every value is a label. Missing attributes become `""` rather than dropping the series, so joins (`* on(card) group_left(product_name)`) always work. It includes `product_name`, `product_number`, `serial_number` (FRU EEPROM, cached at probe) and `vram_vendor`. **v0.3:** the serial number is read only with `--collector.serial-number` (L196–199). The label stays, empty, so the series schema doesn't change with the flag. |
-| 215–222 | `gpu_busy_percent / 100` gives a ratio. |
-| 224–233 | VRAM, CPU-visible VRAM (relevant to ReBAR) and GTT, total and used. |
-| 236–243 | Parses `"16.0 GT/s PCIe"`. `"Unknown"` is not an error, it is just skipped. |
-| 245–265 | PCIe from sysfs. On Navi the GPU function sits behind an internal switch, so the SMU values are preferred. |
-| 267–277 | `read` closure: one call per hwmon kind and attribute, with label name and scale. It returns the count so L285 can fall back. |
-| 279–281 | Temps in milli-°C, scaled to °C. `crit` and `emergency` let you alert on "within N °C of the limit" without hardcoding. |
-| 285–287 | RDNA3+ dropped `power1_average` in favour of `power1_input`. Prefer `_input`, fall back otherwise. |
-| 288–290 | Power cap, max and default, so `power_watts / power_cap_watts` shows how close you are to the limit. |
-| 292–299 | Fan RPM and max. `pwm1` has no `_attr` suffix, so it's read directly and scaled from 0–255 to 0–1. |
-| 301–302 | `freqN_input` is already in Hz. `inN_input` is mV, scaled to V. |
-| 305–333 | DPM: for each clock domain, the active level index (-1 means deep sleep), the active level's clock, the level count (excluding `S`) and the max. |
-| 335–340 | Raw read of `gpu_metrics`. |
-| 342–346 | `smu_metrics_info` is emitted even for unsupported revisions, so you can see *why* there are no SMU metrics. |
-| 347–353 | An unsupported layout isn't an error. A truncated read is. |
-| 355–360 | `u16` closure: skips `0xFFFF` and scales. |
-| 362–389 | Temps, activity, power, energy (skipped if all-ones), the 7×2 clocks, fan, the real slot PCIe link and the raw throttle mask. |
-| 391–401 | v1.3 only: voltages, and one `smu_throttle_active{reason}` series per known bit. All of them are emitted, including zeros, so `== 1` alerts and stacked panels work without `absent()`. |
-| 404–431 | fdinfo results are joined to cards by PCI address. Engine time is ns, converted to seconds as a counter. **v0.3:** L415–416 sort by resident memory and keep the top `--collector.process-limit`. |
-| 433–462 | Extra sysfs: `fw_version/*` gives `firmware_info{firmware,version}` (cached, cheap). `pcie_replay_count` (L441) reads a PCIe controller register, so it sits after the suspend guard. A rising `amdgpu_pcie_replays_total` is the classic sign of a bad riser or slot. `pp_power_profile_mode` (L445) gives `power_profile_active` 0/1 per profile, flag-gated because of its SMU cost. `ras/*_err_count` (L457) gives `ras_errors_total{block,type}`, and the directory is absent on consumer cards. |
-| 464–478 | Ioctl: open the render node. On failure, emit `ioctl_success 0` and warn once per path, with the `render` group hint only for real permission errors. It is not a scrape error, since `ioctl_success` already reports it. Then close on every return and record success (L479). |
-| 481–523 | `DEV_INFO` gives `device_info{family,gfx_version,vram_type,chip_rev,external_rev}` plus CU/SE/ROP/wave size, VRAM bus width, min/max clocks (kHz to Hz), caches (KiB to bytes, Infinity Cache already in bytes, zeros skipped), and the PCIe gen/lanes the GPU *and* platform both support. |
-| 525–537 | For each of the ten HW IP types: instance count, version (IP-discovery `maj.min.rev` when available), and ring count. Types with zero instances are skipped. |
-| 539–543 | VBIOS name, part number, version string and build date. |
-| 545–555 | Usable size and **max single allocation** per pool. Sysfs doesn't expose the second. |
-| 557–576 | Counters: **`vram_lost_total`** (GPU resets that lost VRAM, the best "my GPU crashed" alert), evictions, bytes moved and CPU page faults on VRAM. |
-| 578–582 | RAS feature mask. The 12 series are emitted only if the mask is non-zero. |
-| 585–627 | KFD: topology, scan with the "awake" predicate, top `--collector.process-limit` by VRAM (L602–603), then join to cards by PCI address. SDMA µs and evicted ms become seconds counters, CU occupancy a gauge, and SVM fault and page counters are included where present. |
-| 632–639 | **v0.3** `limitProcesses`: caps processes per collector and always emits `amdgpu_process_series_dropped{collector}`, so truncation is visible. |
-| 642–650 | `clientMemory` ranks fdinfo clients by resident memory (`drm-memory-*` and `drm-resident-*`). |
-| 654–659 | `scaled()`: scaling *down* divides by an exact integer (`41/100 = 0.41`) instead of multiplying by `0.01` (`0.41000000000000003`). |
-| 661–666 | `b2f` converts a bool to a float. |
+| 46–66 | Nothing about the GPU is cached between scrapes, so there is nothing to invalidate on GPU reset. The state is `warned`, which makes sure an unopenable render node is logged once rather than every 15 s, and the fdinfo engine totals. `New` fills in defaults. |
+| 69–73 | One `Set` per scrape, with `add` as a local shorthand for exporter-level metrics. |
+| 74 | `build_info` with version and Go version, the standard pattern. |
+| 76–81 | A discovery failure is logged and exported as `discovery_success 0`, but the scrape still succeeds. That way you can alert on it instead of seeing a scrape-failure gap. |
+| 83–92 | Per card, recording which GPUs are awake (`active`), then fdinfo, then KFD. KFD needs `active` so it never reads hardware-backed files for a sleeping GPU. |
+| 94–97 | Duplicates should never happen. If they do, it's logged rather than silent. |
+| 102–108 | `scrape` holds per-card context so helpers don't need six parameters. |
+| 111–116 | `emit` always prepends `card` and `pci`. It builds a fresh slice each time, because appending to a shared `[]string{"card",…}` would alias the backing array between calls, a classic Go bug. |
+| 119–125 | `fail` silently ignores "not available" and counts the rest, at debug level so a misbehaving attribute doesn't flood the journal. |
+| 128–145 | `uint` and `str` read relative to the device directory. They return `ok` so call sites stay as one-line `if`s. |
+| 149–154 | Per-card scrape. It returns whether the card was awake. The deferred `emit` guarantees `amdgpu_scrape_errors` is reported even on the early return. |
+| 156 | Identity first, because it is safe on a suspended GPU. |
+| 161–166 | **Runtime PM guard.** On older kernels, reading `gpu_busy_percent`, hwmon and similar calls `pm_runtime_get_sync()` and wakes a BACO-suspended dGPU. Scraping every 15 s would keep it awake forever, costing about 10–30 W on a laptop or a second card. `runtime_status` is a PM-core attribute and doesn't wake anything. Everything below, including the ioctl, which wakes the GPU on open, runs only for awake cards. |
+| 168–170 | `power_dpm_force_performance_level` (`auto`, `manual`, `high`…) is useful for spotting a profile tool left in `manual`. |
+| 171–188 | Sub-collectors, each independently optional or absent. |
+| 190–218 | `card_info`, where every value is a label. Missing attributes become `""` rather than dropping the series, so joins (`* on(card) group_left(product_name)`) always work. It includes `product_name`, `product_number`, `serial_number` (FRU EEPROM, cached at probe) and `vram_vendor`. **v0.3:** the serial number is read only with `--collector.serial-number` (L201–204). The label stays, empty, so the series schema doesn't change with the flag. |
+| 220–227 | `gpu_busy_percent / 100` gives a ratio. |
+| 229–238 | VRAM, CPU-visible VRAM (relevant to ReBAR) and GTT, total and used. |
+| 241–248 | Parses `"16.0 GT/s PCIe"`. `"Unknown"` is not an error, it is just skipped. |
+| 250–270 | PCIe from sysfs. On Navi the GPU function sits behind an internal switch, so the SMU values are preferred. |
+| 272–282 | `read` closure: one call per hwmon kind and attribute, with label name and scale. It returns the count so L290 can fall back. |
+| 284–286 | Temps in milli-°C, scaled to °C. `crit` and `emergency` let you alert on "within N °C of the limit" without hardcoding. |
+| 290–292 | RDNA3+ dropped `power1_average` in favour of `power1_input`. Prefer `_input`, fall back otherwise. |
+| 293–295 | Power cap, max and default, so `power_watts / power_cap_watts` shows how close you are to the limit. |
+| 297–304 | Fan RPM and max. `pwm1` has no `_attr` suffix, so it's read directly and scaled from 0–255 to 0–1. |
+| 306–307 | `freqN_input` is already in Hz. `inN_input` is mV, scaled to V. |
+| 310–338 | DPM: for each clock domain, the active level index (-1 means deep sleep), the active level's clock, the level count (excluding `S`) and the max. |
+| 340–345 | Raw read of `gpu_metrics`. |
+| 347–351 | `smu_metrics_info` is emitted even for unsupported revisions, so you can see *why* there are no SMU metrics. |
+| 352–358 | An unsupported layout isn't an error. A truncated read is. |
+| 360–365 | `u16` closure: skips `0xFFFF` and scales. |
+| 367–394 | Temps, activity, power, energy (skipped if all-ones), the 7×2 clocks, fan, the real slot PCIe link and the raw throttle mask. |
+| 396–406 | v1.3 only: voltages, and one `smu_throttle_active{reason}` series per known bit. All of them are emitted, including zeros, so `== 1` alerts and stacked panels work without `absent()`. |
+| 409–420 | `scanFdinfo` scans and converts engine times to running totals (`enginetotals.go`), under a lock so scans apply in order. A plain sum drops when a process closes a DRM client, which Prometheus would show as a spike. |
+| 423–459 | fdinfo results are joined to cards by PCI address. Engine time is ns, converted to seconds as a counter. **v0.3:** L434–435 sort by resident memory and keep the top `--collector.process-limit`. L446–456 leave out memory regions that are all zero, except vram and gtt. |
+| 461–490 | Extra sysfs: `fw_version/*` gives `firmware_info{firmware,version}` (cached, cheap). `pcie_replay_count` (L469) reads a PCIe controller register, so it sits after the suspend guard. A rising `amdgpu_pcie_replays_total` is the classic sign of a bad riser or slot. `pp_power_profile_mode` (L473) gives `power_profile_active` 0/1 per profile, flag-gated because of its SMU cost. `ras/*_err_count` (L485) gives `ras_errors_total{block,type}`, and the directory is absent on consumer cards. |
+| 492–511 | Ioctl: open the render node. On failure, emit `ioctl_success 0` and warn once per path, with the `render` group hint only for real permission errors. It is not a scrape error, since `ioctl_success` already reports it. Once open, `ioctl_success` is 1 only if `DEV_INFO` is answered (L508–511): a lost GPU can still be opened. |
+| 513–554 | `DEV_INFO` gives `device_info{family,gfx_version,vram_type,chip_rev,external_rev}` plus CU/SE/ROP/wave size, VRAM bus width, min/max clocks (kHz to Hz), caches (KiB to bytes, Infinity Cache already in bytes, zeros skipped), and the PCIe gen/lanes the GPU *and* platform both support. |
+| 556–568 | For each of the ten HW IP types: instance count, version (IP-discovery `maj.min.rev` when available), and ring count. Types with zero instances are skipped. |
+| 570–574 | VBIOS name, part number, version string and build date. |
+| 576–586 | Usable size and **max single allocation** per pool. Sysfs doesn't expose the second. |
+| 588–607 | Counters: **`vram_lost_total`** (GPU resets that lost VRAM, the best "my GPU crashed" alert), evictions, bytes moved and CPU page faults on VRAM. |
+| 609–613 | RAS feature mask. The 12 series are emitted only if the mask is non-zero. |
+| 616–658 | KFD: topology, scan with the "awake" predicate, top `--collector.process-limit` by VRAM (L633–634), then join to cards by PCI address. SDMA µs and evicted ms become seconds counters, CU occupancy a gauge, and SVM fault and page counters are included where present. |
+| 663–670 | **v0.3** `limitProcesses`: caps processes per collector and always emits `amdgpu_process_series_dropped{collector}`, so truncation is visible. |
+| 673–681 | `clientMemory` ranks fdinfo clients by resident memory (`drm-memory-*` and `drm-resident-*`). |
+| 685–690 | `scaled()`: scaling *down* divides by an exact integer (`41/100 = 0.41`) instead of multiplying by `0.01` (`0.41000000000000003`). |
+| 692–697 | `b2f` converts a bool to a float. |
 
 ## 10. `cmd/amdgpu_exporter/main.go`
 
@@ -265,27 +266,35 @@ Rewritten in v0.3. SECURITY.md §4.1 reviews the same lines for security.
 
 | Lines | What and why |
 |---|---|
-| 29 | `version` is overridden by `-X main.version=` in the Makefile. |
-| 32–52 | Stdlib `flag` with Prometheus-style dotted names. `flag` accepts both `-x` and `--x`, and booleans are turned off with `--collector.kfd=false`. Port 9852 avoids node_exporter (9100), dcgm (9400) and nvidia_gpu_exporter (9835). v0.3 adds `--web.tls-cert-file`/`--web.tls-key-file`, `--web.max-requests`, `--collector.process-limit` and `--collector.serial-number`. |
-| 55–58 | `--version` prints and exits before any setup. |
-| 60–72 | Validation: log level, TLS cert and key together, `max-requests ≥ 1`, `process-limit ≥ 0`. Each failure goes through `usageError` (exit 2). |
-| 73 | `slog` text handler on stderr, so journald captures it. |
-| 75–90 | Flags map one-to-one onto `Config`. |
-| 92–96 | Metrics path plus a landing page. The page is only registered when it wouldn't shadow the metrics path. |
-| 98–107 | **Server limits set explicitly**: header, read, write and idle timeouts, 16 KiB headers, Go's internal errors to slog at debug, TLS ≥ 1.2. |
-| 109–110 | SIGINT and SIGTERM become context cancellation, which is what systemd sends on stop. |
-| 112–121 | The server runs in a goroutine, plain or TLS, and its error comes back on a buffered channel so the goroutine never leaks. |
-| 123–136 | Either the server dies (exit 1 so `Restart=on-failure` kicks in), or a signal triggers a 5 s graceful shutdown. |
-| 139–142 | `usageError` prints and exits 2. |
-| 147–155 | The handler takes the collect function (so tests can inject slow or panicking ones), and accepts only GET and HEAD. |
-| 156–161 | At most `maxReqs` scrapes waiting or running. Beyond that, 503 at once. |
-| 163–167 | Wait for the one-at-a-time lock, or give up if the client disconnects. |
-| 168–173 | Collect, with the lock released by `defer`, so a panic can't wedge every later scrape. |
-| 175–183 | gzip only if the client asks. Prometheus always does. `Vary` is set for any proxy in between, and the deferred `gz.Close()` writes the trailer. |
-| 184–187 | A write error almost always means the client hung up, so it is logged at debug only. |
-| 193–201 | `securityHeaders`: `nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'`. |
-| 204–214 | Minimal `Accept-Encoding` parse that honours `gzip;q=0`. |
-| 216–227 | Landing page, with the path HTML-escaped. Anything other than `/` gets a 404. |
+| 27 | `version` is overridden by `-X main.version=` in the Makefile. |
+| 30–50 | Stdlib `flag` with Prometheus-style dotted names. `flag` accepts both `-x` and `--x`, and booleans are turned off with `--collector.kfd=false`. Port 9852 avoids node_exporter (9100), dcgm (9400) and nvidia_gpu_exporter (9835). v0.3 adds `--web.tls-cert-file`/`--web.tls-key-file`, `--web.max-requests`, `--collector.process-limit` and `--collector.serial-number`. |
+| 51–56 | Refuses stray words: `flag` stops at the first one and would ignore every option after it (SECURITY.md S14). |
+| 58–61 | `--version` prints and exits before any setup. |
+| 63–78 | Validation: log level, TLS cert and key together, `max-requests ≥ 1`, `process-limit ≥ 0`. Each failure goes through `usageError` (exit 2). |
+| 79 | `slog` text handler on stderr, so journald captures it. |
+| 81–96 | Flags map one-to-one onto `Config`. |
+| 101–102 | Metrics path plus a landing page. The page is only registered when it wouldn't shadow the metrics path. |
+| 104–113 | **Server limits set explicitly**: header, read, write and idle timeouts, 16 KiB headers, Go's internal errors to slog at debug, TLS ≥ 1.2. |
+| 115–116 | SIGINT and SIGTERM become context cancellation, which is what systemd sends on stop. |
+| 118–127 | The server runs in a goroutine, plain or TLS, and its error comes back on a buffered channel so the goroutine never leaks. |
+| 129–142 | Either the server dies (exit 1 so `Restart=on-failure` kicks in), or a signal triggers a 5 s graceful shutdown. |
+| 146–149 | `usageError` prints and exits 2. |
+| 154–165 | `validatePath` rejects metrics paths that `ServeMux` would panic on or treat as patterns. |
+| 169–177 | `securityHeaders`: `nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'`. |
+| 180–190 | Minimal `Accept-Encoding` parse that honours `gzip;q=0`. |
+| 193–204 | Landing page, with the path HTML-escaped. Anything other than `/` gets a 404. |
+
+### `cmd/amdgpu_exporter/handler.go`
+
+| Lines | What and why |
+|---|---|
+| 19 | `resultTTL`: a finished collection answers requests for one more second. |
+| 23–28 | `collection`: one run, with its output rendered once, plain and gzipped, and then shared. |
+| 32–42 | `metricsServer`. The mutex guards only bookkeeping and is never held during a collection. |
+| 46–48 | The constructor takes the collect function, so tests can inject slow or panicking ones. |
+| 51–93 | `ServeHTTP`: method check, join a collection, run it or wait for it, then write. `Vary` is set for any proxy in between. A write error almost always means the client hung up, so it is logged at debug only. |
+| 98–120 | `join` picks the running collection, a recent one, or a new one that this request runs itself. |
+| 132–157 | `run` collects and renders. The deferred cleanup also runs on a panic, so it can't wedge later scrapes. |
 
 ## 10a. `internal/amdgpu/drm.go` — the `AMDGPU_INFO` ioctl (v0.2)
 

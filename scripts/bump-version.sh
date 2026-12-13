@@ -16,8 +16,11 @@ if ! printf '%s\n' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
 	exit 2
 fi
 
-name=${MAINTAINER_NAME:-$(git config user.name || echo Maintainer)}
-email=${MAINTAINER_EMAIL:-$(git config user.email || echo maintainer@example.invalid)}
+# Changelogs are public, so use the packaging maintainer, not the git identity.
+maintainer=$(sed -n 's/^Maintainer: *//p' packaging/debian/control)
+name=${MAINTAINER_NAME:-${maintainer% <*}}
+email=$(printf '%s\n' "$maintainer" | sed 's/.*<\(.*\)>.*/\1/')
+email=${MAINTAINER_EMAIL:-$email}
 
 sed -i "s/^VERSION *?= .*/VERSION  ?= $v/" Makefile
 sed -i "s/^Version: .*/Version:        $v/" packaging/rpm/amdgpu-exporter.spec
@@ -36,6 +39,8 @@ tmp=$(mktemp)
 		"$v" "$summary" "$name" "$email" "$(LC_ALL=C date -R)"
 	cat packaging/debian/changelog
 } >"$tmp"
-mv "$tmp" packaging/debian/changelog
+# Copy the contents: mv would also carry over mktemp's 0600 mode.
+cat "$tmp" >packaging/debian/changelog
+rm -f "$tmp"
 
 scripts/check-version.sh "$v"
