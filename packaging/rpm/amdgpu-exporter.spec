@@ -7,7 +7,7 @@
 Name:           amdgpu-exporter
 Version:        0.3.0
 Release:        1%{?dist}
-Summary:        Prometheus exporter for AMD GPUs
+Summary:        Prometheus exporter for AMD GPUs and CPUs
 
 License:        MIT
 URL:            https://github.com/o1crimsor1o/amd-collector
@@ -21,8 +21,9 @@ BuildRequires:  systemd-rpm-macros
 
 %description
 Reads the amdgpu kernel driver's sysfs, hwmon, gpu_metrics and DRM fdinfo
-interfaces directly and exposes them as Prometheus metrics. Needs no ROCm,
-amd-smi, cgo or external tools.
+interfaces directly and exposes them as Prometheus metrics. Also reports AMD
+CPU temperatures and power settings. Needs no ROCm, amd-smi, cgo or external
+tools.
 
 %prep
 %autosetup -n %{srcname}-%{version}

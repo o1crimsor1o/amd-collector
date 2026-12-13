@@ -1,5 +1,5 @@
 pkgbase = amd-collector
-	pkgdesc = Prometheus exporter for AMD GPUs (sysfs, hwmon, gpu_metrics, fdinfo; no ROCm needed)
+	pkgdesc = Prometheus exporter for AMD GPUs and CPUs (no ROCm needed)
 	pkgver = 0.3.0
 	pkgrel = 1
 	url = https://github.com/o1crimsor1o/amd-collector

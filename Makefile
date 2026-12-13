@@ -28,7 +28,7 @@ GO_BUILDFLAGS ?= -trimpath -buildmode=pie -buildvcs=false
 GO_LDFLAGS    ?= -s -w -X main.version=$(VERSION)
 
 SRC := go.mod Makefile LICENSE README.md REVIEW.md SECURITY.md CONTRIBUTING.md \
-	.gitignore cmd internal man packaging scripts
+	.gitignore cmd grafana internal man packaging scripts
 
 .PHONY: all build test vet check-man check-version fuzz install uninstall dist deb rpm arch clean
 

@@ -11,7 +11,8 @@ Package: amdgpu-exporter
 Architecture: linux-any
 Depends: ${misc:Depends}
 Built-Using: ${misc:Built-Using}
-Description: Prometheus exporter for AMD GPUs
+Description: Prometheus exporter for AMD GPUs and CPUs
  Reads the amdgpu kernel driver's sysfs, hwmon, gpu_metrics and DRM fdinfo
- interfaces directly and exposes them as Prometheus metrics. Needs no ROCm,
- amd-smi, cgo or external tools.
+ interfaces directly and exposes them as Prometheus metrics. Also reports AMD
+ CPU temperatures and power settings. Needs no ROCm, amd-smi, cgo or external
+ tools.

@@ -2,13 +2,13 @@
 .\" SPDX-License-Identifier: MIT
 .TH AMDGPU_EXPORTER 1 "2026-12-13" "amdgpu_exporter 0.3.0" "User Commands"
 .SH NAME
-amdgpu_exporter \- Prometheus exporter for AMD GPUs using the amdgpu driver
+amdgpu_exporter \- Prometheus exporter for AMD GPUs and CPUs
 .SH SYNOPSIS
 .B amdgpu_exporter
 .RI [ options ]
 .SH DESCRIPTION
 .B amdgpu_exporter
-serves metrics about AMD GPUs in the Prometheus text exposition format.
+serves metrics about AMD GPUs and CPUs in the Prometheus text exposition format.
 It reads the
 .BR amdgpu (4)
 kernel driver directly: sysfs and hwmon attributes, the binary
@@ -17,6 +17,7 @@ table written by the GPU's System Management Unit (SMU), the
 .B AMDGPU_INFO
 ioctl on the render node, the ROCm KFD process statistics, and optionally
 DRM fdinfo.
+AMD CPU temperatures and power settings come from sysfs.
 It runs no external programs and needs neither ROCm nor
 .BR amd\-smi .
 .PP
