@@ -11,6 +11,11 @@ type metric struct {
 func gaugeDef(name, help string) metric   { return metric{"amdgpu_" + name, expo.Gauge, help} }
 func counterDef(name, help string) metric { return metric{"amdgpu_" + name, expo.Counter, help} }
 
+// cpuGaugeDef and cpuCounterDef define CPU families, which get their own
+// prefix because they don't describe a GPU.
+func cpuGaugeDef(name, help string) metric   { return metric{"amdcpu_" + name, expo.Gauge, help} }
+func cpuCounterDef(name, help string) metric { return metric{"amdcpu_" + name, expo.Counter, help} }
+
 // Exporter-level.
 var (
 	mBuildInfo      = gaugeDef("exporter_build_info", "Exporter build information.")
@@ -40,7 +45,7 @@ var (
 	mPCIeMaxWidth  = gaugeDef("pcie_link_max_width_lanes", "Maximum PCIe link width (max_link_width).")
 	mDPMLevel      = gaugeDef("dpm_current_level", "Active DPM level from pp_dpm_<clock>; -1 is deep sleep.")
 	mDPMClock      = gaugeDef("dpm_current_clock_hz", "Frequency of the active DPM level.")
-	mDPMMaxClock   = gaugeDef("dpm_max_clock_hz", "Highest DPM level frequency.")
+	mDPMMaxClock   = gaugeDef("dpm_max_clock_hz", "Highest frequency in the DPM table. Boost clocks can exceed it.")
 	mDPMLevelCount = gaugeDef("dpm_levels", "Number of DPM levels, excluding deep sleep.")
 )
 
@@ -126,4 +131,17 @@ var (
 	mKFDFaults   = counterDef("kfd_process_page_faults_total", "GPU page faults (SVM) of a compute process.")
 	mKFDPagesIn  = counterDef("kfd_process_pages_in_total", "Pages migrated to VRAM for a compute process.")
 	mKFDPagesOut = counterDef("kfd_process_pages_out_total", "Pages migrated out of VRAM for a compute process.")
+)
+
+// AMD CPU.
+var (
+	mCPUInfo         = cpuGaugeDef("info", "CPUID family and model (decimal); value is always 1.")
+	mCPUTemp         = cpuGaugeDef("temperature_celsius", "k10temp temperature. tctl is the fan-control value and can include an offset; tccdN is a core die.")
+	mCPUPState       = cpuGaugeDef("pstate_info", "amd_pstate driver mode and preferred-core state; value is always 1.")
+	mCPUPreference   = cpuGaugeDef("energy_performance_preference", "energy_performance_preference of a logical CPU; value is always 1.")
+	mCPURanking      = cpuGaugeDef("preferred_core_ranking", "Preferred-core ranking of a logical CPU; the scheduler favours higher values.")
+	mCPUVCache       = cpuGaugeDef("vcache_mode", "3D V-Cache preference (frequency or cache); value is always 1.")
+	mCPURAPLOK       = cpuGaugeDef("rapl_success", "1 if the RAPL package energy counter could be read. Present only with --collector.cpu-power.")
+	mCPUEnergy       = cpuCounterDef("package_energy_joules_total", "Energy used by a CPU package (RAPL); rate() gives watts. Wraps to 0 at about 65.5 kJ.")
+	mCPUScrapeErrors = cpuGaugeDef("scrape_errors", "Unexpected CPU read or parse errors during this scrape.")
 )

@@ -59,6 +59,7 @@ Severity reflects a homelab or single-tenant host, with the endpoint reachable f
 | S17 | Medium | The docs recommended `IPAddressAllow=` without `IPAddressDeny=any`, which restricts nothing, and edits to the packaged unit, which upgrades overwrite. | **Fixed** README, man page, arguments file, unit L22–23, L27–28 |
 | S18 | Low | The images that build the released `.rpm` and Arch packages were mutable tags. | **Fixed** packages.yml: pinned by digest |
 | S19 | Low | `fuzz` and `production-source` were skipped on pushes to `develop`. A skipped job counts as a passing check on the commit and might have satisfied the PR into `main`. | **Fixed** moved to production.yml, which runs only for PRs into `main` |
+| S20 | Low | CPU package energy (RAPL) is a side channel (PLATYPUS, CVE-2020-12912), and the endpoint would pass it to anyone who can connect. | **Mitigated:** opt-in (`--collector.cpu-power`), needs an explicit grant on `energy_uj`, and results are reused for 1 s, so it can't be sampled faster. Residual risk accepted. |
 | S11 | Info | The `.deb` scriptlets enable and start the service at install time, listening on all interfaces. (The `.rpm` follows the distro's systemd presets; Fedora's default is disabled.) | **Accepted** (exporter convention). Change the arguments file before or right after install. |
 | S12 | Info | `PKGBUILD` has `sha256sums=('SKIP')`. | **Open:** run `updpkgsums` after tagging, before publishing to the AUR (CONTRIBUTING.md). |
 | S13 | Info | Releases were unsigned; only `SHA256SUMS` was provided. | **Mitigated:** the Release workflow publishes a Sigstore-signed build-provenance attestation for every artifact (`gh attestation verify`). Signing tags (`git tag -s`) is still recommended. |
@@ -83,7 +84,10 @@ what the exporter is meant to read.
 4. Leave `--collector.serial-number` and `--collector.fdinfo` off unless you need them.
    fdinfo additionally needs `CAP_SYS_PTRACE`, which lets the exporter inspect every
    process. Enable it knowingly.
-5. Keep the packaged unit and put changes in a `systemctl edit` drop-in: upgrades replace
+5. Leave `--collector.cpu-power` off unless you need it, and grant access through a dedicated
+   group as the README shows. Don't use `CAP_DAC_READ_SEARCH`: it lets the exporter read
+   every file it can see, not just the energy counter.
+6. Keep the packaged unit and put changes in a `systemctl edit` drop-in: upgrades replace
    the unit itself. Check it with `systemd-analyze security amdgpu_exporter`,
    which should report about 1.6 "OK".
 

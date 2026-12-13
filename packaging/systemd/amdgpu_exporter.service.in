@@ -1,5 +1,5 @@
 [Unit]
-Description=Prometheus exporter for AMD GPUs (amdgpu)
+Description=Prometheus exporter for AMD GPUs and CPUs
 Documentation=https://github.com/o1crimsor1o/amd-collector
 After=network-online.target
 Wants=network-online.target

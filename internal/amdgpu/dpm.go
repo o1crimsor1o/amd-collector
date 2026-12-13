@@ -54,3 +54,28 @@ func ParseDPM(text string) ([]DPMLevel, error) {
 	}
 	return levels, nil
 }
+
+// MaxDPMClock returns the highest frequency the DPM table itself lists, in
+// MHz, ignoring the deep-sleep line. It returns false if there are no levels.
+//
+// Only the first and last levels are compared. For clocks without discrete
+// levels the kernel prints minimum, current and maximum, and the current clock
+// can boost past the listed maximum ("0: 500Mhz", "1: 3243Mhz *",
+// "2: 2520Mhz" on Navi 48), so an inner line may be a live reading. Tables are
+// monotonic, so the true maximum is always at one end.
+func MaxDPMClock(levels []DPMLevel) (uint64, bool) {
+	first, last := -1, -1
+	for i, l := range levels {
+		if l.Index < 0 {
+			continue
+		}
+		if first < 0 {
+			first = i
+		}
+		last = i
+	}
+	if first < 0 {
+		return 0, false
+	}
+	return max(levels[first].MHz, levels[last].MHz), true
+}

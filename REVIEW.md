@@ -65,8 +65,8 @@ Security is covered separately and in more depth in `SECURITY.md`.
 10. The metric names follow Prometheus conventions (`_ratio` 0–1, `_hz`, `_watts`, `_bytes`)
    rather than the percent/MHz style of nvidia_gpu_exporter, so Grafana panels need a
    unit change (`percentunit`, `hertz`).
-11. Placeholders to change: `github.com/o1crimsor1o/amd-collector` (module path, URLs) and
-   `scott@example.invalid` (Debian, RPM and AUR maintainer fields).
+11. The maintainer address in the Debian, RPM and AUR packaging is a GitHub no-reply address,
+   which doesn't receive mail. Use GitHub issues.
 12. The render node is opened and closed on every scrape. Each open creates a DRM client
     and a GPU VM, a few ms of driver work, and the exporter shows up for that instant
     in `amdgpu_top`. Keeping the fd open would avoid this but would pin a DRM client for
@@ -349,6 +349,16 @@ KFD is the kernel half of ROCm, and its per-process files are mode 0444
 | 119–121 | `evicted_ms` is a software counter, safe to read always. |
 | 122–129 | SVM counters (`faults`, `page_in`, `page_out`) are taken only if all three read cleanly, so a partial set isn't exported. |
 
+## 10d. `internal/amdcpu/amdcpu.go` and `internal/collector/cpu.go` — AMD CPU
+
+- The CPU is recognised from `modalias` in `/sys/devices/system/cpu`, because the unit's
+  `ProcSubset=pid` hides `/proc/cpuinfo`. On any other vendor's CPU the collector adds nothing.
+- The RAPL `core` zone is skipped: AMD counts core energy per core and powercap reads one
+  core's counter. Only `package-N` is exported.
+- The package counter wraps at about 65.5 kJ. Prometheus treats that as a counter reset, so
+  `rate()` loses at most one scrape interval of energy per wrap.
+- An unreadable counter gives `amdcpu_rapl_success 0` and one log line, not a scrape error.
+
 ## 11. Tests
 
 - `amdgpu_test.go`: decodes the C-generated v1.3 blob (every field), the v1.1 truncation
@@ -431,7 +441,8 @@ becomes a conffile automatically.
 `%config(noreplace)` for `/etc/sysconfig/amdgpu_exporter`, and `debug_package %{nil}`
 because the binary is linked without DWARF.
 
-**Arch (`packaging/arch`)**: package `amdgpu-exporter`. It has no runtime `depends`,
+**Arch (`packaging/arch`)**: package `amd-collector`, because the AUR's `amdgpu-exporter` is
+an unrelated ROCm-based project. It has no runtime `depends`,
 because the binary links nothing. `backup=` keeps your edits to `/etc/conf.d/amdgpu_exporter`
 across upgrades. Its `check()` runs the test suite. `sha256sums=SKIP` is a placeholder
 until the tag exists (`updpkgsums`), and the `.SRCINFO` is committed alongside it as the

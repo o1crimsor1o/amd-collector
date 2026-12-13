@@ -6,7 +6,7 @@
 NAME     := amdgpu_exporter
 # Repository name: GitHub's /archive/vX.Y.Z.tar.gz unpacks to $(SRCNAME)-X.Y.Z/.
 SRCNAME  := amd-collector
-VERSION  ?= 0.3.0
+VERSION  ?= 0.4.0
 GO       ?= go
 
 PREFIX   ?= /usr/local
@@ -28,7 +28,7 @@ GO_BUILDFLAGS ?= -trimpath -buildmode=pie -buildvcs=false
 GO_LDFLAGS    ?= -s -w -X main.version=$(VERSION)
 
 SRC := go.mod Makefile LICENSE README.md REVIEW.md SECURITY.md CONTRIBUTING.md \
-	.gitignore cmd internal man packaging scripts
+	.gitignore cmd grafana internal man packaging scripts
 
 .PHONY: all build test vet check-man check-version fuzz install uninstall dist deb rpm arch clean
 

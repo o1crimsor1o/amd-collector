@@ -116,6 +116,31 @@ func TestParseDPM(t *testing.T) {
 	}
 }
 
+// The maximum must come from the table's ends: an inner line can be the live
+// clock, boosted past the listed maximum (seen on an RX 9070 XT).
+func TestMaxDPMClock(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		want       uint64
+		ok         bool
+	}{
+		{"boosting past the maximum", "0: 500Mhz\n1: 3243Mhz *\n2: 2520Mhz\n", 2520, true},
+		{"top level active", "0: 96Mhz\n1: 456Mhz\n2: 1258Mhz *\n", 1258, true},
+		{"descending table", "0: 2400Mhz *\n1: 1200Mhz\n2: 800Mhz\n", 2400, true},
+		{"single level", "0: 1200Mhz *\n", 1200, true},
+		{"deep sleep only", "S: 19Mhz *\n", 0, false},
+		{"empty", "", 0, false},
+	} {
+		levels, err := ParseDPM(tc.text)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got, ok := MaxDPMClock(levels); got != tc.want || ok != tc.ok {
+			t.Errorf("%s: got %d, %v; want %d, %v", tc.name, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
 func TestParseSize(t *testing.T) {
 	for in, want := range map[string]uint64{"42": 42, "3 KiB": 3 << 10, "2 MiB": 2 << 20, "1 GiB": 1 << 30} {
 		got, err := parseSize(in)
