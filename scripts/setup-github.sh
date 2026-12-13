@@ -49,7 +49,10 @@ api_json() {
 
 command -v gh >/dev/null || die "gh (GitHub CLI) is required"
 command -v jq >/dev/null || die "jq is required"
-gh auth status >/dev/null 2>&1 || die "run 'gh auth login' first"
+# A real API call rather than 'gh auth status': it also works with tokens
+# supplied by a credential helper or proxy.
+gh api user --jq .login >/dev/null 2>&1 || gh api "repos/$REPO" --jq .id >/dev/null 2>&1 ||
+	die "gh cannot reach the GitHub API: run 'gh auth login' first"
 
 say "Checking access to $REPO"
 admin=$(api GET "" --jq .permissions.admin)
@@ -112,7 +115,14 @@ api_json PUT /actions/permissions/selected-actions '{
 }'
 
 say "Environment: production (release approval gate)"
-approver_id=$(gh api "users/$RELEASE_APPROVER" --jq .id)
+# The repo owner's ID is in the (repository-scoped) repo record; other users
+# need the users/ endpoint.
+if [[ $RELEASE_APPROVER == "${REPO%%/*}" ]]; then
+	approver_id=$(api GET "" --jq .owner.id)
+else
+	approver_id=$(gh api "users/$RELEASE_APPROVER" --jq .id)
+fi
+[[ $approver_id =~ ^[0-9]+$ ]] || die "could not resolve the user ID of $RELEASE_APPROVER"
 api_json PUT /environments/production "$(jq -n --argjson id "$approver_id" '{
   wait_timer: 0,
   prevent_self_review: false,
