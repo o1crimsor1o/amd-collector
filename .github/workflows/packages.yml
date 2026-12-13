@@ -25,7 +25,8 @@ jobs:
       - name: Install Debian build tools and the distro Go
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends debhelper dpkg-dev golang-go groff-base
+          # build-essential is an implicit Build-Depends of every Debian package.
+          sudo apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev golang-go groff-base
       - name: Build-Depends are satisfiable by the distro
         run: |
           tmp=$(mktemp -d)
@@ -38,7 +39,10 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - run: make deb DEB_FLAGS=-d
+      - run: make deb DEB_FLAGS=-d 2>&1 | tee build.log
+      - name: Report build failure
+        if: failure()
+        run: scripts/ci-annotate.sh "deb build failed" build.log
       - name: Install, start and probe the service under real systemd
         run: |
           set -x
@@ -77,7 +81,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: make rpm
+      - run: make rpm 2>&1 | tee build.log
+      - name: Report build failure
+        if: failure()
+        run: scripts/ci-annotate.sh "rpm build failed" build.log
       - name: Check package contents
         run: |
           rpm -qlp build/rpm/RPMS/*/*.rpm
@@ -108,7 +115,10 @@ jobs:
         run: |
           useradd -m builder
           chown -R builder: "$GITHUB_WORKSPACE"
-          su builder -c 'make arch'
+          su builder -c 'make arch' 2>&1 | tee build.log
+      - name: Report build failure
+        if: failure()
+        run: scripts/ci-annotate.sh "arch build failed" build.log
       - name: namcap (advisory)
         run: namcap build/arch/*.pkg.tar.zst || true
       - if: inputs.upload
