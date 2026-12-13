@@ -431,7 +431,8 @@ becomes a conffile automatically.
 `%config(noreplace)` for `/etc/sysconfig/amdgpu_exporter`, and `debug_package %{nil}`
 because the binary is linked without DWARF.
 
-**Arch (`packaging/arch`)**: package `amdgpu-exporter`. It has no runtime `depends`,
+**Arch (`packaging/arch`)**: package `amd-collector`, because the AUR's `amdgpu-exporter` is
+an unrelated ROCm-based project. It has no runtime `depends`,
 because the binary links nothing. `backup=` keeps your edits to `/etc/conf.d/amdgpu_exporter`
 across upgrades. Its `check()` runs the test suite. `sha256sums=SKIP` is a placeholder
 until the tag exists (`updpkgsums`), and the `.SRCINFO` is committed alongside it as the

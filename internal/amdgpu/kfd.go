@@ -44,7 +44,12 @@ func KFDTopology(sysfs string) (map[uint32]string, error) {
 	}
 	out := map[uint32]string{}
 	for _, n := range nodes {
-		id, err := ReadUint(filepath.Join(n, "gpu_id"))
+		idStr, err := ReadString(filepath.Join(n, "gpu_id"))
+		if err != nil {
+			continue
+		}
+		// gpu_id is a u32; a wider value must not be truncated onto another GPU's ID.
+		id, err := strconv.ParseUint(idStr, 10, 32)
 		if err != nil || id == 0 {
 			continue
 		}

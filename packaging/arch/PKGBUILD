@@ -1,6 +1,6 @@
 # Maintainer: Scott <scott at example dot invalid>
 
-pkgname=amdgpu-exporter
+pkgname=amd-collector
 _name=amdgpu_exporter
 _src=amd-collector
 pkgver=0.3.0

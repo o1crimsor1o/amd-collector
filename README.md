@@ -74,7 +74,7 @@ All three install `/usr/bin/amdgpu_exporter`, `amdgpu_exporter(1)`,
 
 | Distro | Package | Arguments file |
 |---|---|---|
-| Arch | `amdgpu-exporter` | `/etc/conf.d/amdgpu_exporter` |
+| Arch | `amd-collector` | `/etc/conf.d/amdgpu_exporter` |
 | Debian | `amdgpu-exporter` | `/etc/default/amdgpu_exporter` |
 | Fedora | `amdgpu-exporter` | `/etc/sysconfig/amdgpu_exporter` |
 
@@ -84,7 +84,7 @@ curl -s localhost:9852/metrics | grep -v '^#' | head
 ```
 
 For the AUR, push the tag `v0.3.0` to `o1crimsor1o/amd-collector`, run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`
-in `packaging/arch`, and push `PKGBUILD` and `.SRCINFO` to `ssh://aur@aur.archlinux.org/amdgpu-exporter.git`.
+in `packaging/arch`, and push `PKGBUILD` and `.SRCINFO` to `ssh://aur@aur.archlinux.org/amd-collector.git`.
 
 When bumping the version, change it in `Makefile`, `packaging/rpm/*.spec` (Version and
 %changelog), `packaging/debian/changelog` and `packaging/arch/PKGBUILD`.

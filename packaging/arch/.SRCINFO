@@ -1,4 +1,4 @@
-pkgbase = amdgpu-exporter
+pkgbase = amd-collector
 	pkgdesc = Prometheus exporter for AMD GPUs (sysfs, hwmon, gpu_metrics, fdinfo; no ROCm needed)
 	pkgver = 0.3.0
 	pkgrel = 1
@@ -12,4 +12,4 @@ pkgbase = amdgpu-exporter
 	source = amd-collector-0.3.0.tar.gz::https://github.com/o1crimsor1o/amd-collector/archive/v0.3.0.tar.gz
 	sha256sums = SKIP
 
-pkgname = amdgpu-exporter
+pkgname = amd-collector

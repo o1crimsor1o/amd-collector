@@ -40,7 +40,7 @@ var (
 	mPCIeMaxWidth  = gaugeDef("pcie_link_max_width_lanes", "Maximum PCIe link width (max_link_width).")
 	mDPMLevel      = gaugeDef("dpm_current_level", "Active DPM level from pp_dpm_<clock>; -1 is deep sleep.")
 	mDPMClock      = gaugeDef("dpm_current_clock_hz", "Frequency of the active DPM level.")
-	mDPMMaxClock   = gaugeDef("dpm_max_clock_hz", "Highest DPM level frequency.")
+	mDPMMaxClock   = gaugeDef("dpm_max_clock_hz", "Highest frequency in the DPM table. Boost clocks can exceed it.")
 	mDPMLevelCount = gaugeDef("dpm_levels", "Number of DPM levels, excluding deep sleep.")
 )
 

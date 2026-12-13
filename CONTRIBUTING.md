@@ -61,7 +61,7 @@ gh attestation verify amdgpu-exporter_0.4.0-1_amd64.deb --repo o1crimsor1o/amd-c
 ```
 
 For the AUR: in `packaging/arch`, `updpkgsums && makepkg --printsrcinfo > .SRCINFO`, then
-push `PKGBUILD` and `.SRCINFO` to `ssh://aur@aur.archlinux.org/amdgpu-exporter.git`.
+push `PKGBUILD` and `.SRCINFO` to `ssh://aur@aur.archlinux.org/amd-collector.git`.
 
 ## One-time repository setup
 

@@ -318,19 +318,17 @@ func (c *Collector) collectDPM(s *scrape) {
 			s.fail("pp_dpm_"+clk, err)
 			continue
 		}
-		var maxMHz uint64
 		count := 0
 		for _, l := range levels {
 			if l.Index >= 0 {
 				count++
 			}
-			maxMHz = max(maxMHz, l.MHz)
 			if l.Active {
 				s.emit(mDPMLevel, float64(l.Index), "clock", clk)
 				s.emit(mDPMClock, float64(l.MHz)*1e6, "clock", clk)
 			}
 		}
-		if count > 0 {
+		if maxMHz, ok := amdgpu.MaxDPMClock(levels); ok {
 			s.emit(mDPMLevelCount, float64(count), "clock", clk)
 			s.emit(mDPMMaxClock, float64(maxMHz)*1e6, "clock", clk)
 		}

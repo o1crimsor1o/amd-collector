@@ -168,6 +168,10 @@ func TestKFD(t *testing.T) {
 	// bus 0x03, device 0, function 0 -> location_id 0x300 = 768
 	write(sys, nodes+"1/properties", "simd_count 128\nlocation_id 768\ndomain 0\ndrm_render_minor 128\n")
 
+	// 2^32 + 45678: truncating to 32 bits would overwrite node 1's entry.
+	write(sys, nodes+"2/gpu_id", "4295012974\n")
+	write(sys, nodes+"2/properties", "location_id 2560\ndomain 0\n")
+
 	p := "class/kfd/kfd/proc/4242/"
 	write(sys, p+"pasid", "0\n")
 	write(sys, p+"vram_45678", "2147483648\n")
