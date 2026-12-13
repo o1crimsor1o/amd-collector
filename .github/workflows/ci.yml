@@ -1,0 +1,97 @@
+# CI for every push to develop/main and every pull request into them.
+# Job names are referenced by the rulesets in .github/rulesets/: renaming a
+# job means updating its required status check there too.
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+# Least privilege: the token can only read the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint-test:
+    name: lint-test (go ${{ matrix.go }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 1.22: the oldest Go the packages support (go.mod, Debian Build-Depends).
+        # stable: what releases are built with.
+        go: ["1.22.x", "stable"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false # no module dependencies; avoids cross-run cache trust issues
+      - name: Install groff (man page lint)
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends groff-base
+      - run: make vet
+      - run: make check-version
+      - run: go test -race -count=1 ./...
+      - run: make build
+
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Checks the standard library of the Go that releases use against the
+      # Go vulnerability database (the module itself has no dependencies).
+      - uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
+        with:
+          go-version-input: stable
+          go-package: ./...
+
+  fuzz:
+    name: fuzz
+    # Only gates production: PRs into main. Skipped jobs count as passing.
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: make fuzz FUZZTIME=20s
+
+  production-source:
+    name: production-source
+    # Production (main) only accepts pull requests from develop.
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require develop as the source branch
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REPO" != "$BASE_REPO" ] || [ "$HEAD_REF" != "develop" ]; then
+            echo "::error::Pull requests into main must come from $BASE_REPO:develop, not $HEAD_REPO:$HEAD_REF"
+            exit 1
+          fi
+
+  packages:
+    name: packages
+    uses: ./.github/workflows/packages.yml
+    with:
+      upload: false

@@ -1,0 +1,119 @@
+# Reusable: build the .deb, .rpm and Arch package with each distro's own
+# tooling. Called by CI (build and test only) and by Release (upload: true).
+name: packages
+
+on:
+  workflow_call:
+    inputs:
+      upload:
+        description: Upload the packages as workflow artifacts
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deb:
+    name: deb
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Debian build tools and the distro Go
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends debhelper dpkg-dev golang-go groff-base
+      - name: Build-Depends are satisfiable by the distro
+        run: |
+          tmp=$(mktemp -d)
+          cp -r packaging/debian "$tmp/debian"
+          cd "$tmp" && dpkg-checkbuilddeps
+      # The package is built with current stable Go (security fixes in the
+      # standard library), which comes first on PATH; -d skips the distro
+      # golang-go version check that the step above already validated.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: make deb DEB_FLAGS=-d
+      - name: Install, start and probe the service under real systemd
+        run: |
+          set -x
+          sudo apt-get install -y ./build/deb/amdgpu-exporter_*_amd64.deb
+          sudo systemctl restart amdgpu_exporter
+          sleep 2
+          systemctl is-active amdgpu_exporter
+          # No GPU on the runner: discovery must still succeed with 0 cards.
+          curl -fsS http://127.0.0.1:9852/metrics | tee /tmp/metrics | grep -x 'amdgpu_discovery_success 1'
+          grep -x 'amdgpu_cards 0' /tmp/metrics
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:9852/metrics)" = 405
+          man -w amdgpu_exporter
+          sudo systemd-analyze verify /usr/lib/systemd/system/amdgpu_exporter.service
+          level=$(systemd-analyze security amdgpu_exporter.service | sed -n 's/.*Overall exposure level for .*: \([0-9.]*\).*/\1/p')
+          echo "exposure: $level"
+          awk -v l="$level" 'BEGIN { exit !(l != "" && l <= 2.5) }'
+          sudo journalctl -u amdgpu_exporter --no-pager
+          if sudo journalctl -u amdgpu_exporter --no-pager | grep -E 'level=(ERROR|WARN)|SIGSYS|Operation not permitted'; then exit 1; fi
+          sudo apt-get remove -y amdgpu-exporter
+          ! systemctl is-active amdgpu_exporter
+      - if: inputs.upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-deb
+          path: build/deb/*.deb
+          if-no-files-found: error
+
+  rpm:
+    name: rpm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: fedora:latest
+    steps:
+      - name: Install Fedora build tools
+        run: dnf install -y --setopt=install_weak_deps=False git golang make rpm-build systemd-rpm-macros groff-base tar gzip findutils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make rpm
+      - name: Check package contents
+        run: |
+          rpm -qlp build/rpm/RPMS/*/*.rpm
+          rpm -qlp build/rpm/RPMS/*/*.rpm | grep -q '^/usr/share/man/man1/amdgpu_exporter.1'
+          rpm -qcp build/rpm/RPMS/*/*.rpm | grep -qx /etc/sysconfig/amdgpu_exporter
+      - if: inputs.upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-rpm
+          path: |
+            build/rpm/RPMS/*/*.rpm
+            build/rpm/SRPMS/*.src.rpm
+          if-no-files-found: error
+
+  arch:
+    name: arch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: archlinux:base-devel
+    steps:
+      - name: Install Arch build tools
+        run: pacman -Syu --noconfirm --needed git go groff namcap
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # makepkg refuses to run as root.
+      - name: makepkg as an unprivileged user
+        run: |
+          useradd -m builder
+          chown -R builder: "$GITHUB_WORKSPACE"
+          su builder -c 'make arch'
+      - name: namcap (advisory)
+        run: namcap build/arch/*.pkg.tar.zst || true
+      - if: inputs.upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-arch
+          path: build/arch/*.pkg.tar.zst
+          if-no-files-found: error

@@ -54,8 +54,8 @@ Severity reflects a homelab or single-tenant host, with the endpoint reachable f
 | S9 | Info | Docs bug: the TLS example used `${CREDENTIALS_DIRECTORY}` inside `AMDGPU_EXPORTER_ARGS`, which systemd doesn't expand a second time. | **Fixed** unit L33–36, env file |
 | S10 | Info | Render-node access (`DeviceAllow=char-drm rw`, group `render`) lets a *compromised* exporter submit GPU work, the same as any unprivileged desktop user on Arch, where render nodes are 0666. | **Accepted.** Turn it off with `--collector.ioctl=false` and remove unit L18–20. |
 | S11 | Info | `.deb`/`.rpm` scriptlets enable and start the service at install time, listening on all interfaces. | **Accepted** (exporter convention). Change the arguments file before or right after install. |
-| S12 | Info | `PKGBUILD` has `sha256sums=('SKIP')`. | **Open:** run `updpkgsums` after tagging, before publishing to the AUR. |
-| S13 | Info | Releases are unsigned; only `SHA256SUMS` is provided. | **Open:** sign tags (`git tag -s`) and the tarball. |
+| S12 | Info | `PKGBUILD` has `sha256sums=('SKIP')`. | **Open:** run `updpkgsums` after tagging, before publishing to the AUR (CONTRIBUTING.md). |
+| S13 | Info | Releases were unsigned; only `SHA256SUMS` was provided. | **Mitigated:** the Release workflow publishes a Sigstore-signed build-provenance attestation for every artifact (`gh attestation verify`). Signing tags (`git tag -s`) is still recommended. |
 
 No finding allows code execution, privilege escalation, or reading or writing data outside
 what the exporter is meant to read.
@@ -242,6 +242,30 @@ Installed 0644 root-owned, as a conffile (`.deb`), `%config(noreplace)` (`.rpm`)
 | PKGBUILD 17 | **S12:** `SKIP` checksum. Run `updpkgsums` before publishing. |
 | packages/SHA256SUMS | Integrity, not authenticity (**S13**). Sign tags and tarballs when publishing. |
 
+### 4.8 Repository and pipeline (`.github/`, `scripts/setup-github.sh`)
+
+| Where | Control | What it prevents |
+|---|---|---|
+| rulesets/main.json | Changes only by PR, 9 required checks, no force-push or deletion, merge commits only | Unreviewed or untested code reaching production. History rewriting on `main`. |
+| ci.yml `production-source` (required on `main`) | PRs into `main` must come from this repo's `develop` | Bypassing development, and fork branches going straight to production |
+| rulesets/develop.json | No force-push or deletion | Losing or rewriting development history |
+| rulesets/tags.json | `v*` tags can't be deleted or moved | Re-pointing a published release at different code |
+| release.yml `verify` | Tag must be an ancestor of `main` and match every version string | Releasing from an unmerged branch or a mislabelled tree |
+| release.yml `publish` → `environment: production` | Required human approval, and only `v*.*.*` tags may deploy | A pushed tag publishing automatically, and a branch workflow reaching the release token |
+| All workflows: `permissions: contents: read`, write scopes only on `publish` | Least-privilege `GITHUB_TOKEN` | A compromised build step pushing code or editing releases |
+| All `uses:` pinned to a full commit SHA (checked when this release was made), Dependabot updates them | A moved or hijacked action tag running in CI |
+| `persist-credentials: false` on every checkout | The token isn't left in `.git/config` for later steps |
+| No `${{ }}` expressions inside `run:` scripts; untrusted values go through `env:` | Script injection from branch names or PR titles |
+| setup-github.sh: default token read-only, can't approve PRs; only GitHub-owned actions plus govulncheck allowed | Third-party actions added in a PR, and workflows approving their own PRs |
+| setup-github.sh: secret scanning with push protection, Dependabot alerts and security updates, private vulnerability reporting | Committed credentials, known-vulnerable dependencies (none today), public disclosure of 0-days |
+| attest-build-provenance (Sigstore, `id-token: write` only in `publish`) | Tampered downloads: `gh attestation verify` ties each artifact to this repo, workflow and commit |
+| govulncheck (stable Go) on every push; CodeQL `security-extended` on push, PRs and weekly | Shipping a known standard-library CVE, and common Go vulnerability patterns |
+| packages.yml `deb`: install and start under real systemd, exposure ≤ 2.5, no SIGSYS or EPERM in the journal | Sandbox regressions that only show up under real systemd |
+
+Residual risks: a single maintainer means "required review" is self-approval, so the gates
+are automated checks plus the release approval. `REQUIRE_SIGNED_COMMITS=1` and a second
+maintainer with code-owner review are the next steps up.
+
 ---
 
 ## 5. Verification performed for this release
@@ -259,5 +283,11 @@ Installed 0644 root-owned, as a conffile (`.deb`), `%config(noreplace)` (`.rpm`)
   checked against the syscalls Go needs.
 - Man page: `groff -man -ww` produces no warnings (`make check-man`).
 
-**Not verified:** behaviour on a real GPU, and on real systemd as PID 1. The review sandbox
-has neither.
+- Workflows: every `uses:` pinned to a 40-hex SHA, `needs:` and reusable-workflow inputs
+  resolve, no expressions inside `run:`, every job has a timeout, the 9 required check names
+  in `main.json` equal the job names the workflows produce, and all 26 `run:` blocks pass
+  shellcheck. `scripts/*.sh` pass shellcheck. `setup-github.sh` was dry-run against a stubbed
+  `gh`.
+
+**Not verified:** behaviour on a real GPU, and the workflows running on GitHub (the CI
+`deb` job covers real systemd once it runs). The review sandbox has neither.

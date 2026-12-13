@@ -25,10 +25,10 @@ export CGO_ENABLED := 0
 GO_BUILDFLAGS ?= -trimpath -buildmode=pie
 GO_LDFLAGS    ?= -s -w -X main.version=$(VERSION)
 
-SRC := go.mod Makefile LICENSE README.md REVIEW.md SECURITY.md .gitignore \
-	cmd internal man packaging
+SRC := go.mod Makefile LICENSE README.md REVIEW.md SECURITY.md CONTRIBUTING.md \
+	.gitignore cmd internal man packaging scripts
 
-.PHONY: all build test vet check-man fuzz install uninstall dist deb rpm arch clean
+.PHONY: all build test vet check-man check-version fuzz install uninstall dist deb rpm arch clean
 
 all: build
 
@@ -46,6 +46,10 @@ vet: check-man
 check-man:
 	@out=$$(groff -man -ww -z man/$(NAME).1 2>&1); \
 		test -z "$$out" || { echo "$$out"; exit 1; }
+
+# Every file that carries the version must agree (CI and release run this).
+check-version:
+	scripts/check-version.sh $(VERSION)
 
 # Each fuzzer for FUZZTIME (default 30s). Not part of `test`: it is slow.
 FUZZTIME ?= 30s
@@ -81,12 +85,15 @@ dist:
 		-czf dist/$(SRCNAME)-$(VERSION).tar.gz $(SRC)
 
 # Binary .deb, built with dpkg-buildpackage from the dist tarball.
+# DEB_FLAGS=-d skips the Build-Depends check, for building with a newer Go
+# than the distro's golang-go (the release workflow does this).
+DEB_FLAGS ?=
 deb: dist
 	rm -rf build/deb && mkdir -p build/deb
 	cp dist/$(SRCNAME)-$(VERSION).tar.gz build/deb/amdgpu-exporter_$(VERSION).orig.tar.gz
 	tar -xzf dist/$(SRCNAME)-$(VERSION).tar.gz -C build/deb
 	cp -r packaging/debian build/deb/$(SRCNAME)-$(VERSION)/debian
-	cd build/deb/$(SRCNAME)-$(VERSION) && dpkg-buildpackage -us -uc -b
+	cd build/deb/$(SRCNAME)-$(VERSION) && dpkg-buildpackage -us -uc -b $(DEB_FLAGS)
 	@ls -1 build/deb/*.deb
 
 rpm: dist

@@ -1,0 +1,8 @@
+# Every path is owned by the maintainer. Changes to the release pipeline,
+# rulesets and packaging are listed explicitly because they decide what
+# ships; turn on "require review from code owners" if a second maintainer joins.
+*                @o1crimsor1o
+/.github/        @o1crimsor1o
+/scripts/        @o1crimsor1o
+/packaging/      @o1crimsor1o
+/SECURITY.md     @o1crimsor1o

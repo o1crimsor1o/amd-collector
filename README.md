@@ -123,6 +123,12 @@ Example alerts:
   for: 1m
 ```
 
+## Development
+
+Push to `develop`; production is `main`, reached only by a pull request from `develop`
+with every check green; releases are `vX.Y.Z` tags on `main`, published after an approval
+gate with signed build provenance. See `CONTRIBUTING.md`.
+
 ## Security
 
 The endpoint has **no authentication**, and with the default collectors it exposes
