@@ -18,6 +18,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# An explicit shell makes GitHub run steps with "bash -eo pipefail"; the
+# implicit default is "bash -e", where "make … | tee log" hides make's failure.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   lint-test:
     name: lint-test (go ${{ matrix.go }})

@@ -14,6 +14,12 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# An explicit shell makes GitHub run steps with "bash -eo pipefail"; the
+# implicit default is "bash -e", where "make … | tee log" hides make's failure.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   verify:
     name: verify
