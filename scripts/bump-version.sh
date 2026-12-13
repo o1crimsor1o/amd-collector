@@ -23,19 +23,19 @@ email=$(printf '%s\n' "$maintainer" | sed 's/.*<\(.*\)>.*/\1/')
 email=${MAINTAINER_EMAIL:-$email}
 
 sed -i "s/^VERSION *?= .*/VERSION  ?= $v/" Makefile
-sed -i "s/^Version: .*/Version:        $v/" packaging/rpm/amdgpu-exporter.spec
+sed -i "s/^Version: .*/Version:        $v/" packaging/rpm/amd-collector.spec
 sed -i "s/^pkgver=.*/pkgver=$v/; s/^pkgrel=.*/pkgrel=1/" packaging/arch/PKGBUILD
 sed -i "s/^\tpkgver = .*/\tpkgver = $v/; s/^\tpkgrel = .*/\tpkgrel = 1/; s|amd-collector-[0-9.]*\.tar\.gz::\(.*\)/v[0-9.]*\.tar\.gz|amd-collector-$v.tar.gz::\1/v$v.tar.gz|" packaging/arch/.SRCINFO
-sed -i "s/^\.TH AMDGPU_EXPORTER 1 \"[^\"]*\" \"amdgpu_exporter [^\"]*\"/.TH AMDGPU_EXPORTER 1 \"$(date +%Y-%m-%d)\" \"amdgpu_exporter $v\"/" man/amdgpu_exporter.1
+sed -i "s/^\.TH AMD-COLLECTOR 1 \"[^\"]*\" \"amd-collector [^\"]*\"/.TH AMD-COLLECTOR 1 \"$(date +%Y-%m-%d)\" \"amd-collector $v\"/" man/amd-collector.1
 
 # RPM %changelog: newest entry first, right after the %changelog line.
 rpm_date=$(LC_ALL=C date '+%a %b %d %Y')
-sed -i "/^%changelog/a * $rpm_date $name <$email> - $v-1\n- $summary\n" packaging/rpm/amdgpu-exporter.spec
+sed -i "/^%changelog/a * $rpm_date $name <$email> - $v-1\n- $summary\n" packaging/rpm/amd-collector.spec
 
 # Debian changelog: prepend an entry (RFC 2822 date, two spaces before it).
 tmp=$(mktemp)
 {
-	printf 'amdgpu-exporter (%s-1) unstable; urgency=medium\n\n  * %s\n\n -- %s <%s>  %s\n\n' \
+	printf 'amd-collector (%s-1) unstable; urgency=medium\n\n  * %s\n\n -- %s <%s>  %s\n\n' \
 		"$v" "$summary" "$name" "$email" "$(LC_ALL=C date -R)"
 	cat packaging/debian/changelog
 } >"$tmp"

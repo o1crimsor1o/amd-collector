@@ -20,10 +20,10 @@ ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 endif
 
 override_dh_auto_install:
-	$(MAKE) install DESTDIR=$(CURDIR)/debian/amdgpu-exporter \
+	$(MAKE) install DESTDIR=$(CURDIR)/debian/amd-collector \
 		PREFIX=/usr BINDIR=/usr/bin MANDIR=/usr/share/man \
 		UNITDIR=/usr/lib/systemd/system \
-		ENVFILE=/etc/default/amdgpu_exporter
+		ENVFILE=/etc/default/amd-collector
 
 # Go DWARF confuses dwz, and the binary is already stripped by -s -w.
 override_dh_dwz:

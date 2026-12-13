@@ -1,4 +1,4 @@
-# amd-collector: amdgpu_exporter
+# amd-collector
 
 Source: <https://github.com/o1crimsor1o/amd-collector>
 
@@ -38,7 +38,8 @@ C struct, which is the layout RDNA2/3/4 dGPUs (RX 6000/7000/9000) emit. The real
 it has run on is an RX 9070 XT and a Ryzen 7 9800X3D with its integrated GPU. Anything else
 should work but hasn't been tried.
 
-GPU and exporter metrics start with `amdgpu_`, CPU metrics with `amdcpu_`. The endpoint
+GPU metrics start with `amdgpu_`, CPU metrics with `amdcpu_`, and metrics about the exporter
+itself with `amd_collector_`. The endpoint
 itself serves the full list with help text. The CPU metrics are:
 
 | Metric | Labels | |
@@ -53,14 +54,49 @@ itself serves the full list with help text. The CPU metrics are:
 | `amdcpu_rapl_success` | | 1 if package energy could be read; only with `--collector.cpu-power` |
 | `amdcpu_scrape_errors` | | unexpected read errors in this scrape |
 
+## Install
+
+Download a package from the [latest release](https://github.com/o1crimsor1o/amd-collector/releases/latest)
+and install it:
+
+```sh
+sudo pacman -U amd-collector-*-x86_64.pkg.tar.zst    # Arch / CachyOS
+sudo apt install ./amd-collector_*_amd64.deb         # Debian / Ubuntu
+sudo dnf install ./amd-collector-*.x86_64.rpm        # Fedora
+sudo systemctl enable --now amd-collector
+curl -s localhost:9852/metrics | grep -v '^#' | head
+```
+
+The release also has static binaries for amd64 and arm64. To check that a file was built by
+this repository's workflow, run
+`gh attestation verify <file> --repo o1crimsor1o/amd-collector`.
+
+### Upgrading from 0.4.0 or older
+
+Before 0.5.0 everything was called `amdgpu_exporter`. Settings aren't carried over:
+
+1. Stop the old service: `sudo systemctl disable --now amdgpu_exporter`.
+2. Install `amd-collector`. The `.deb` and `.rpm` replace the old `amdgpu-exporter` package.
+3. Copy your options from the old arguments file to the new one (see [Packages](#packages)),
+   and rename the variable from `AMDGPU_EXPORTER_ARGS` to `AMD_COLLECTOR_ARGS`.
+4. Recreate any drop-in made with `systemctl edit amdgpu_exporter` using
+   `sudo systemctl edit amd-collector`. Change `/run/credentials/amdgpu_exporter.service/`
+   in TLS options too.
+5. Run `sudo systemctl daemon-reload && sudo systemctl enable --now amd-collector`, and
+   restart it if you changed options after installing.
+
+Two metrics were renamed: `amdgpu_exporter_build_info` is now `amd_collector_build_info`, and
+`amdgpu_scrape_duration_seconds` is now `amd_collector_scrape_duration_seconds`. The GPU and
+CPU metrics didn't change. Use the dashboard from the same release as the exporter.
+
 ## Build and run
 
 ```sh
 make build test
-./bin/amdgpu_exporter --help
-./bin/amdgpu_exporter                     # listens on :9852, /metrics
+./bin/amd-collector --help
+./bin/amd-collector                        # listens on :9852, /metrics
 sudo make install PREFIX=/usr              # binary, man page, unit, arguments file
-man amdgpu_exporter
+man amd-collector
 ```
 
 `make vet` also lints the man page, and `make fuzz FUZZTIME=1m` runs the fuzzers.
@@ -70,15 +106,15 @@ man amdgpu_exporter
 ## Configuration
 
 All configuration is command-line flags. The systemd service takes them from
-`AMDGPU_EXPORTER_ARGS` in the arguments file, whose path depends on the distro (see
+`AMD_COLLECTOR_ARGS` in the arguments file, whose path depends on the distro (see
 [Packages](#packages)). For example, to listen only on localhost, hide compute process
 names and report per-process GPU use:
 
 ```sh
-AMDGPU_EXPORTER_ARGS="--web.listen-address=127.0.0.1:9852 --collector.kfd=false --collector.fdinfo"
+AMD_COLLECTOR_ARGS="--web.listen-address=127.0.0.1:9852 --collector.kfd=false --collector.fdinfo"
 ```
 
-Then run `sudo systemctl restart amdgpu_exporter`. Options that need extra access
+Then run `sudo systemctl restart amd-collector`. Options that need extra access
 (`--collector.fdinfo` for other users' processes, `--collector.cpu-power`) also need a
 `systemctl edit` drop-in.
 
@@ -115,7 +151,7 @@ restrict who can reach the endpoint before turning it on.
 
 To enable it without giving the exporter any capability, let one dedicated group read the
 counter. Create the group with `sudo groupadd --system rapl`, then run
-`sudo systemctl edit amdgpu_exporter` and add:
+`sudo systemctl edit amd-collector` and add:
 
 ```ini
 [Service]
@@ -139,25 +175,19 @@ make rpm      # Fedora / RHEL: rpmbuild -ba
 make dist     # source tarball, laid out like GitHub's /archive/ tarball
 ```
 
-All three install `/usr/bin/amdgpu_exporter`, `amdgpu_exporter(1)`,
-`amdgpu_exporter.service`, and an arguments file read by the unit:
+All three install `/usr/bin/amd-collector`, `amd-collector(1)`,
+`amd-collector.service`, and an arguments file read by the unit:
 
 | Distro | Package | Arguments file |
 |---|---|---|
-| Arch | `amd-collector` | `/etc/conf.d/amdgpu_exporter` |
-| Debian | `amdgpu-exporter` | `/etc/default/amdgpu_exporter` |
-| Fedora | `amdgpu-exporter` | `/etc/sysconfig/amdgpu_exporter` |
-
-```sh
-sudo systemctl enable --now amdgpu_exporter
-curl -s localhost:9852/metrics | grep -v '^#' | head
-```
+| Arch | `amd-collector` | `/etc/conf.d/amd-collector` |
+| Debian | `amd-collector` | `/etc/default/amd-collector` |
+| Fedora | `amd-collector` | `/etc/sysconfig/amd-collector` |
 
 For the AUR, push the release tag to `o1crimsor1o/amd-collector`, run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`
 in `packaging/arch`, and push `PKGBUILD` and `.SRCINFO` to `ssh://aur@aur.archlinux.org/amd-collector.git`.
 
-The Arch package is called `amd-collector` because `amdgpu-exporter` in the AUR is an
-unrelated ROCm-based project.
+The `amdgpu-exporter` package in the AUR is an unrelated ROCm-based project.
 
 To bump the version everywhere, run `scripts/bump-version.sh X.Y.Z "What changed"`.
 
@@ -239,7 +269,7 @@ gate with signed build provenance. See `CONTRIBUTING.md`.
 The endpoint has **no authentication**, and with the default collectors it exposes
 hardware identity plus the PIDs and names of ROCm compute processes. Bind it to an
 address only Prometheus can reach (`127.0.0.1`, a tailnet IP), or restrict clients with
-`sudo systemctl edit amdgpu_exporter` (edits to the packaged unit are lost on upgrade):
+`sudo systemctl edit amd-collector` (edits to the packaged unit are lost on upgrade):
 
 ```ini
 [Service]

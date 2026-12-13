@@ -1,23 +1,23 @@
 # The binary is linked with -s -w (no DWARF), so there is nothing for
 # debuginfo extraction to find.
 %global debug_package %{nil}
-%global binname amdgpu_exporter
-%global srcname amd-collector
 
-Name:           amdgpu-exporter
-Version:        0.4.0
+Name:           amd-collector
+Version:        0.5.0
 Release:        1%{?dist}
 Summary:        Prometheus exporter for AMD GPUs and CPUs
 
 License:        MIT
 URL:            https://github.com/o1crimsor1o/amd-collector
-Source0:        %{url}/archive/v%{version}/%{srcname}-%{version}.tar.gz
+Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
 
 ExclusiveArch:  %{?golang_arches}%{!?golang_arches:x86_64 aarch64}
 BuildRequires:  golang >= 1.22
 BuildRequires:  make
 BuildRequires:  systemd-rpm-macros
 %{?systemd_requires}
+# The package name before 0.5.0.
+Obsoletes:      amdgpu-exporter < 0.5.0
 
 %description
 Reads the amdgpu kernel driver's sysfs, hwmon, gpu_metrics and DRM fdinfo
@@ -26,7 +26,7 @@ CPU temperatures and power settings. Needs no ROCm, amd-smi, cgo or external
 tools.
 
 %prep
-%autosetup -n %{srcname}-%{version}
+%autosetup -n %{name}-%{version}
 
 %build
 export GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly
@@ -38,26 +38,30 @@ make test
 
 %install
 %make_install PREFIX=%{_prefix} BINDIR=%{_bindir} MANDIR=%{_mandir} \
-    UNITDIR=%{_unitdir} ENVFILE=%{_sysconfdir}/sysconfig/%{binname}
+    UNITDIR=%{_unitdir} ENVFILE=%{_sysconfdir}/sysconfig/%{name}
 
 %post
-%systemd_post %{binname}.service
+%systemd_post %{name}.service
 
 %preun
-%systemd_preun %{binname}.service
+%systemd_preun %{name}.service
 
 %postun
-%systemd_postun_with_restart %{binname}.service
+%systemd_postun_with_restart %{name}.service
 
 %files
 %license LICENSE
 %doc README.md REVIEW.md SECURITY.md
-%{_bindir}/%{binname}
-%{_mandir}/man1/%{binname}.1*
-%{_unitdir}/%{binname}.service
-%config(noreplace) %{_sysconfdir}/sysconfig/%{binname}
+%{_bindir}/%{name}
+%{_mandir}/man1/%{name}.1*
+%{_unitdir}/%{name}.service
+%config(noreplace) %{_sysconfdir}/sysconfig/%{name}
 
 %changelog
+* Sun Dec 13 2026 Scott <166033026+o1crimsor1o@users.noreply.github.com> - 0.5.0-1
+- Rename the program, service, packages and arguments variable to amd-collector.
+- Rename the build_info and scrape_duration_seconds metrics to amd_collector_*
+
 * Sun Dec 13 2026 Scott <166033026+o1crimsor1o@users.noreply.github.com> - 0.4.0-1
 - AMD CPU collector: temperatures, P-state settings, V-Cache mode, opt-in package power.
 - Grafana 13 dashboard; maximum DPM clock no longer follows the boost clock

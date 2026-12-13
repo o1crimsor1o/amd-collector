@@ -1,6 +1,7 @@
-# amd-collector / amdgpu_exporter 0.3.0: line-by-line review
+# amd-collector 0.3.0: line-by-line review
 
-Line numbers refer to the files as shipped in this release. Each section walks one file
+Line numbers refer to the files as of 0.3.0 and have moved since. File names and later
+additions, such as the CPU collector (§10d), are kept current. Each section walks one file
 top to bottom. The first section lists what a reviewer should know before merging.
 Security is covered separately and in more depth in `SECURITY.md`.
 
@@ -260,7 +261,7 @@ are handled by Prometheus.
 | 685–690 | `scaled()`: scaling *down* divides by an exact integer (`41/100 = 0.41`) instead of multiplying by `0.01` (`0.41000000000000003`). |
 | 692–697 | `b2f` converts a bool to a float. |
 
-## 10. `cmd/amdgpu_exporter/main.go`
+## 10. `cmd/amd-collector/main.go`
 
 Rewritten in v0.3. SECURITY.md §4.1 reviews the same lines for security.
 
@@ -284,7 +285,7 @@ Rewritten in v0.3. SECURITY.md §4.1 reviews the same lines for security.
 | 180–190 | Minimal `Accept-Encoding` parse that honours `gzip;q=0`. |
 | 193–204 | Landing page, with the path HTML-escaped. Anything other than `/` gets a 404. |
 
-### `cmd/amdgpu_exporter/handler.go`
+### `cmd/amd-collector/handler.go`
 
 | Lines | What and why |
 |---|---|
@@ -370,7 +371,7 @@ KFD is the kernel half of ROCm, and its per-process files are mode 0444
   asserts about 35 exact output lines, checks what must be absent, and lints the
   exposition: names, `_total` rules, base units, family grouping.
   `FAKE_SYSFS_DIR=/tmp/x go test -run '^TestCollect$' ./internal/collector` writes the
-  tree out so you can run `bin/amdgpu_exporter --path.sysfs=/tmp/x` by hand.
+  tree out so you can run `bin/amd-collector --path.sysfs=/tmp/x` by hand.
 - `expo_test.go`: exact-output golden test covering escaping, `+Inf`, `NaN`, dedup and sort.
 - `extra_test.go` (v0.2): request encoding and all four ioctl result structs against
   C-generated fixtures, the real syscall against `/dev/null` (expects `ENOTTY`), both
@@ -407,7 +408,7 @@ now named `amd-collector-X.Y.Z` to match GitHub's archive of the repository)
 - `arch` drops the dist tarball next to the PKGBUILD. makepkg uses an existing source
   file instead of downloading, so you can build locally before tagging.
 
-**`packaging/systemd/amdgpu_exporter.service.in`**
+**`packaging/systemd/amd-collector.service.in`**
 - `DynamicUser=yes` with an empty `CapabilityBoundingSet=`: sysfs, hwmon and KFD are
   world-readable. To use fdinfo, swap in `CAP_SYS_PTRACE` (commented in place).
 - **v0.2:** `SupplementaryGroups=render`, `DevicePolicy=closed` and `DeviceAllow=char-drm rw`
@@ -421,29 +422,29 @@ now named `amd-collector-X.Y.Z` to match GitHub's archive of the repository)
   in SECURITY.md §4.5.
 - `ProtectProc` is intentionally *not* set to `invisible`, because that would hide other
   processes from fdinfo even with the capability.
-- `$AMDGPU_EXPORTER_ARGS` is unquoted in `ExecStart`, so systemd word-splits it into
+- `$AMD_COLLECTOR_ARGS` is unquoted in `ExecStart`, so systemd word-splits it into
   separate arguments.
 
-**Man page (`man/amdgpu_exporter.1`, v0.3)**: man(7) macros, linted by `make check-man`
+**Man page (`man/amd-collector.1`, v0.3)**: man(7) macros, linted by `make check-man`
 with `groff -ww`. Installed uncompressed to `$(MANDIR)/man1`, and each package build
 compresses it (`dh_compress`, makepkg's `zipman`, rpm's `brp-compress`). That is why the
 RPM `%files` entry uses the `.1*` glob.
 
-**Debian (`packaging/debian`)**: source `amdgpu-exporter` (Debian names can't contain `_`),
+**Debian (`packaging/debian`)**: source `amd-collector`,
 debhelper 13, `golang-go >= 1.22` (Ubuntu 24.04+, or bookworm-backports). `rules` sets
 `GOPROXY=off`, so a build can never reach the network, which sbuild/pbuilder require.
 It honours `nocheck` and skips `dh_dwz`. `dh_installsystemd` picks the unit up from the
-install tree and generates the postinst/prerm hooks, and `/etc/default/amdgpu_exporter`
+install tree and generates the postinst/prerm hooks, and `/etc/default/amd-collector`
 becomes a conffile automatically.
 
 **RPM (`packaging/rpm`)**: `%autosetup` against the GitHub-style tarball,
 `%make_build`/`%make_install` with Fedora's `%_unitdir`, `%systemd_*` scriptlets,
-`%config(noreplace)` for `/etc/sysconfig/amdgpu_exporter`, and `debug_package %{nil}`
+`%config(noreplace)` for `/etc/sysconfig/amd-collector`, and `debug_package %{nil}`
 because the binary is linked without DWARF.
 
 **Arch (`packaging/arch`)**: package `amd-collector`, because the AUR's `amdgpu-exporter` is
 an unrelated ROCm-based project. It has no runtime `depends`,
-because the binary links nothing. `backup=` keeps your edits to `/etc/conf.d/amdgpu_exporter`
+because the binary links nothing. `backup=` keeps your edits to `/etc/conf.d/amd-collector`
 across upgrades. Its `check()` runs the test suite. `sha256sums=SKIP` is a placeholder
 until the tag exists (`updpkgsums`), and the `.SRCINFO` is committed alongside it as the
 AUR requires.

@@ -7,7 +7,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 EnvironmentFile=-@ENVFILE@
-ExecStart=@BINDIR@/amdgpu_exporter $AMDGPU_EXPORTER_ARGS
+ExecStart=@BINDIR@/amd-collector $AMD_COLLECTOR_ARGS
 Restart=on-failure
 RestartSec=5s
 
@@ -19,7 +19,7 @@ SupplementaryGroups=render
 DevicePolicy=closed
 DeviceAllow=char-drm rw
 CapabilityBoundingSet=
-# Upgrades replace this file: put changes in "systemctl edit amdgpu_exporter".
+# Upgrades replace this file: put changes in "systemctl edit amd-collector".
 # For --collector.fdinfo to see other users' processes, add there:
 #CapabilityBoundingSet=CAP_SYS_PTRACE
 #AmbientCapabilities=CAP_SYS_PTRACE
@@ -31,11 +31,11 @@ CapabilityBoundingSet=
 #
 # HTTPS: systemd hands the key to the dynamic user without making it world
 # readable. Then set in the arguments file (spelled out: variables inside
-# AMDGPU_EXPORTER_ARGS are not expanded a second time):
-#   --web.tls-cert-file=/run/credentials/amdgpu_exporter.service/tls.crt
-#   --web.tls-key-file=/run/credentials/amdgpu_exporter.service/tls.key
-#LoadCredential=tls.crt:/etc/amdgpu_exporter/tls.crt
-#LoadCredential=tls.key:/etc/amdgpu_exporter/tls.key
+# AMD_COLLECTOR_ARGS are not expanded a second time):
+#   --web.tls-cert-file=/run/credentials/amd-collector.service/tls.crt
+#   --web.tls-key-file=/run/credentials/amd-collector.service/tls.key
+#LoadCredential=tls.crt:/etc/amd-collector/tls.crt
+#LoadCredential=tls.key:/etc/amd-collector/tls.key
 
 NoNewPrivileges=yes
 UMask=0077

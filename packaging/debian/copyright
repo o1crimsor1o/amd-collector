@@ -1,5 +1,5 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: amdgpu_exporter
+Upstream-Name: amd-collector
 Source: https://github.com/o1crimsor1o/amd-collector
 
 Files: *

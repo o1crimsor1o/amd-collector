@@ -11,6 +11,9 @@ type metric struct {
 func gaugeDef(name, help string) metric   { return metric{"amdgpu_" + name, expo.Gauge, help} }
 func counterDef(name, help string) metric { return metric{"amdgpu_" + name, expo.Counter, help} }
 
+// selfGaugeDef defines a family about the exporter itself rather than the hardware.
+func selfGaugeDef(name, help string) metric { return metric{"amd_collector_" + name, expo.Gauge, help} }
+
 // cpuGaugeDef and cpuCounterDef define CPU families, which get their own
 // prefix because they don't describe a GPU.
 func cpuGaugeDef(name, help string) metric   { return metric{"amdcpu_" + name, expo.Gauge, help} }
@@ -18,8 +21,8 @@ func cpuCounterDef(name, help string) metric { return metric{"amdcpu_" + name, e
 
 // Exporter-level.
 var (
-	mBuildInfo      = gaugeDef("exporter_build_info", "Exporter build information.")
-	mScrapeDuration = gaugeDef("scrape_duration_seconds", "Time taken to collect all metrics.")
+	mBuildInfo      = selfGaugeDef("build_info", "Exporter build information.")
+	mScrapeDuration = selfGaugeDef("scrape_duration_seconds", "Time taken to collect all metrics.")
 	mDiscoveryOK    = gaugeDef("discovery_success", "1 if listing /sys/class/drm succeeded.")
 	mCards          = gaugeDef("cards", "Number of amdgpu cards found.")
 	mProcDropped    = gaugeDef("process_series_dropped", "Processes not reported because --collector.process-limit was reached.")

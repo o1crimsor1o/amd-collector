@@ -52,23 +52,23 @@ jobs:
       - name: Install, start and probe the service under real systemd
         run: |
           set -x
-          sudo apt-get install -y ./build/deb/amdgpu-exporter_*_amd64.deb
-          sudo systemctl restart amdgpu_exporter
+          sudo apt-get install -y ./build/deb/amd-collector_*_amd64.deb
+          sudo systemctl restart amd-collector
           sleep 2
-          systemctl is-active amdgpu_exporter
+          systemctl is-active amd-collector
           # No GPU on the runner: discovery must still succeed with 0 cards.
           curl -fsS http://127.0.0.1:9852/metrics | tee /tmp/metrics | grep -x 'amdgpu_discovery_success 1'
           grep -x 'amdgpu_cards 0' /tmp/metrics
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:9852/metrics)" = 405
-          man -w amdgpu_exporter
-          sudo systemd-analyze verify /usr/lib/systemd/system/amdgpu_exporter.service
-          level=$(systemd-analyze security amdgpu_exporter.service | sed -n 's/.*Overall exposure level for .*: \([0-9.]*\).*/\1/p')
+          man -w amd-collector
+          sudo systemd-analyze verify /usr/lib/systemd/system/amd-collector.service
+          level=$(systemd-analyze security amd-collector.service | sed -n 's/.*Overall exposure level for .*: \([0-9.]*\).*/\1/p')
           echo "exposure: $level"
           awk -v l="$level" 'BEGIN { exit !(l != "" && l <= 2.5) }'
-          sudo journalctl -u amdgpu_exporter --no-pager
-          if sudo journalctl -u amdgpu_exporter --no-pager | grep -E 'level=(ERROR|WARN)|SIGSYS|Operation not permitted'; then exit 1; fi
-          sudo apt-get remove -y amdgpu-exporter
-          ! systemctl is-active amdgpu_exporter
+          sudo journalctl -u amd-collector --no-pager
+          if sudo journalctl -u amd-collector --no-pager | grep -E 'level=(ERROR|WARN)|SIGSYS|Operation not permitted'; then exit 1; fi
+          sudo apt-get remove -y amd-collector
+          ! systemctl is-active amd-collector
       - if: inputs.upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -97,8 +97,8 @@ jobs:
       - name: Check package contents
         run: |
           rpm -qlp build/rpm/RPMS/*/*.rpm
-          rpm -qlp build/rpm/RPMS/*/*.rpm | grep -q '^/usr/share/man/man1/amdgpu_exporter.1'
-          rpm -qcp build/rpm/RPMS/*/*.rpm | grep -qx /etc/sysconfig/amdgpu_exporter
+          rpm -qlp build/rpm/RPMS/*/*.rpm | grep -q '^/usr/share/man/man1/amd-collector.1'
+          rpm -qcp build/rpm/RPMS/*/*.rpm | grep -qx /etc/sysconfig/amd-collector
       - if: inputs.upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -1,3 +1,14 @@
+amd-collector (0.5.0-1) unstable; urgency=medium
+
+  * Rename the program, service, packages and arguments variable to
+    amd-collector (was amdgpu_exporter / amdgpu-exporter).
+  * Rename amdgpu_exporter_build_info and amdgpu_scrape_duration_seconds to
+    amd_collector_build_info and amd_collector_scrape_duration_seconds.
+  * Replace the old amdgpu-exporter package.
+  * Document installing and upgrading.
+
+ -- Scott <166033026+o1crimsor1o@users.noreply.github.com>  Sun, 13 Dec 2026 14:20:10 -0500
+
 amdgpu-exporter (0.4.0-1) unstable; urgency=medium
 
   * AMD CPU collector: temperatures, P-state settings, V-Cache mode, opt-in

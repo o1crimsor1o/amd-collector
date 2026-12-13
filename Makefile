@@ -1,19 +1,19 @@
-# amd-collector (amdgpu_exporter): build, test, install and package.
+# amd-collector: build, test, install and package.
 #
 # Distro packaging (packaging/rpm, packaging/debian, packaging/arch) calls
 # `make build`, `make test` and `make install`, so build flags live here only.
 
-NAME     := amdgpu_exporter
-# Repository name: GitHub's /archive/vX.Y.Z.tar.gz unpacks to $(SRCNAME)-X.Y.Z/.
-SRCNAME  := amd-collector
-VERSION  ?= 0.4.0
+# Also the repository name: GitHub's /archive/vX.Y.Z.tar.gz unpacks to
+# $(NAME)-X.Y.Z/, and `make dist` matches that.
+NAME     := amd-collector
+VERSION  ?= 0.5.0
 GO       ?= go
 
 PREFIX   ?= /usr/local
 BINDIR   ?= $(PREFIX)/bin
 MANDIR   ?= $(PREFIX)/share/man
 UNITDIR  ?= $(PREFIX)/lib/systemd/system
-# Where the unit reads AMDGPU_EXPORTER_ARGS from. Distros override this:
+# Where the unit reads AMD_COLLECTOR_ARGS from. Distros override this:
 # Debian /etc/default, Fedora /etc/sysconfig, Arch /etc/conf.d.
 ENVFILE  ?= /etc/default/$(NAME)
 DESTDIR  ?=
@@ -88,9 +88,9 @@ uninstall:
 # it reproducible.
 dist:
 	@mkdir -p dist
-	tar --transform 's,^,$(SRCNAME)-$(VERSION)/,' --owner=0 --group=0 \
+	tar --transform 's,^,$(NAME)-$(VERSION)/,' --owner=0 --group=0 \
 		--sort=name --mtime='2026-01-01 00:00Z' \
-		-czf dist/$(SRCNAME)-$(VERSION).tar.gz $(SRC)
+		-czf dist/$(NAME)-$(VERSION).tar.gz $(SRC)
 
 # Binary .deb, built with dpkg-buildpackage from the dist tarball.
 # DEB_FLAGS=-d skips the Build-Depends check, for building with a newer Go
@@ -98,23 +98,23 @@ dist:
 DEB_FLAGS ?=
 deb: dist
 	rm -rf build/deb && mkdir -p build/deb
-	cp dist/$(SRCNAME)-$(VERSION).tar.gz build/deb/amdgpu-exporter_$(VERSION).orig.tar.gz
-	tar -xzf dist/$(SRCNAME)-$(VERSION).tar.gz -C build/deb
-	cp -r packaging/debian build/deb/$(SRCNAME)-$(VERSION)/debian
-	cd build/deb/$(SRCNAME)-$(VERSION) && dpkg-buildpackage -us -uc -b $(DEB_FLAGS)
+	cp dist/$(NAME)-$(VERSION).tar.gz build/deb/amd-collector_$(VERSION).orig.tar.gz
+	tar -xzf dist/$(NAME)-$(VERSION).tar.gz -C build/deb
+	cp -r packaging/debian build/deb/$(NAME)-$(VERSION)/debian
+	cd build/deb/$(NAME)-$(VERSION) && dpkg-buildpackage -us -uc -b $(DEB_FLAGS)
 	@ls -1 build/deb/*.deb
 
 rpm: dist
 	rm -rf build/rpm && mkdir -p build/rpm/SOURCES
-	cp dist/$(SRCNAME)-$(VERSION).tar.gz build/rpm/SOURCES/
-	rpmbuild --define '_topdir $(CURDIR)/build/rpm' -ba packaging/rpm/amdgpu-exporter.spec
+	cp dist/$(NAME)-$(VERSION).tar.gz build/rpm/SOURCES/
+	rpmbuild --define '_topdir $(CURDIR)/build/rpm' -ba packaging/rpm/amd-collector.spec
 	@find build/rpm -name '*.rpm'
 
 # makepkg uses a source file already next to the PKGBUILD instead of
 # downloading it, so this builds the AUR package from the local tree.
 arch: dist
 	rm -rf build/arch && mkdir -p build/arch
-	cp packaging/arch/PKGBUILD dist/$(SRCNAME)-$(VERSION).tar.gz build/arch/
+	cp packaging/arch/PKGBUILD dist/$(NAME)-$(VERSION).tar.gz build/arch/
 	cd build/arch && makepkg -f --skipchecksums
 	@ls -1 build/arch/*.pkg.tar.*
 

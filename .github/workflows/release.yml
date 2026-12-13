@@ -77,8 +77,8 @@ jobs:
             # GOARCH must be in the environment: a make variable wouldn't reach go build.
             make clean
             GOARCH="$arch" make build
-            file bin/amdgpu_exporter
-            cp bin/amdgpu_exporter "out/amdgpu_exporter-linux-$arch"
+            file bin/amd-collector
+            cp bin/amd-collector "out/amd-collector-linux-$arch"
           done
           make dist
           cp dist/*.tar.gz out/
@@ -128,5 +128,5 @@ jobs:
           gh release create "$TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
-            --title "amdgpu_exporter ${TAG#v}" \
+            --title "amd-collector ${TAG#v}" \
             --generate-notes
