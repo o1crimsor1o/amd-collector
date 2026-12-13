@@ -1,0 +1,70 @@
+[Unit]
+Description=Prometheus exporter for AMD GPUs (amdgpu)
+Documentation=https://github.com/o1crimsor1o/amd-collector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=-@ENVFILE@
+ExecStart=@BINDIR@/amdgpu_exporter $AMDGPU_EXPORTER_ARGS
+Restart=on-failure
+RestartSec=5s
+
+# sysfs, hwmon and KFD files are world-readable, so the exporter runs as a
+# throwaway unprivileged user with no capabilities. The only device it opens
+# is the GPU render node, for the AMDGPU_INFO ioctl (--collector.ioctl).
+DynamicUser=yes
+SupplementaryGroups=render
+DevicePolicy=closed
+DeviceAllow=char-drm rw
+CapabilityBoundingSet=
+# For --collector.fdinfo to see other users' processes (games, compositors),
+# replace the line above with these two:
+#CapabilityBoundingSet=CAP_SYS_PTRACE
+#AmbientCapabilities=CAP_SYS_PTRACE
+
+# The endpoint is unauthenticated. Restrict who can connect, e.g. to the
+# Prometheus host or a Tailscale/Headscale tailnet (100.64.0.0/10):
+#IPAddressDeny=any
+#IPAddressAllow=localhost 192.0.2.10 100.64.0.0/10
+#
+# HTTPS: systemd hands the key to the dynamic user without making it world
+# readable. Then set in the arguments file (spelled out: variables inside
+# AMDGPU_EXPORTER_ARGS are not expanded a second time):
+#   --web.tls-cert-file=/run/credentials/amdgpu_exporter.service/tls.crt
+#   --web.tls-key-file=/run/credentials/amdgpu_exporter.service/tls.key
+#LoadCredential=tls.crt:/etc/amdgpu_exporter/tls.crt
+#LoadCredential=tls.key:/etc/amdgpu_exporter/tls.key
+
+NoNewPrivileges=yes
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+# Only /proc/<pid> is needed (fdinfo, comm); hide the rest of procfs.
+# ProtectProc=invisible is NOT set: it would hide other users' processes
+# from the KFD and fdinfo collectors.
+ProcSubset=pid
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+# Listening needs only IP sockets; logging uses the inherited stderr.
+RestrictAddressFamilies=AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# Refuse a forbidden syscall with EPERM instead of killing the process, so a
+# missed syscall shows up in the log rather than as a restart loop.
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

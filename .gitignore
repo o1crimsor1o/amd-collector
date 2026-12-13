@@ -32,3 +32,8 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# amd-collector build outputs
+/bin/
+/build/
+/dist/

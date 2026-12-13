@@ -1,0 +1,33 @@
+#!/usr/bin/make -f
+include /usr/share/dpkg/pkg-info.mk
+
+# Keep Go's caches inside the build tree and never touch the network.
+export GOCACHE    := $(CURDIR)/debian/.gocache
+export GOPATH     := $(CURDIR)/debian/.gopath
+export GOTOOLCHAIN := local
+export GOPROXY    := off
+export GOFLAGS    := -mod=readonly
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	$(MAKE) build VERSION=$(DEB_VERSION_UPSTREAM)
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	$(MAKE) test
+endif
+
+override_dh_auto_install:
+	$(MAKE) install DESTDIR=$(CURDIR)/debian/amdgpu-exporter \
+		PREFIX=/usr BINDIR=/usr/bin MANDIR=/usr/share/man \
+		UNITDIR=/usr/lib/systemd/system \
+		ENVFILE=/etc/default/amdgpu_exporter
+
+# Go DWARF confuses dwz, and the binary is already stripped by -s -w.
+override_dh_dwz:
+
+override_dh_auto_clean:
+	$(MAKE) clean
+	rm -rf debian/.gocache debian/.gopath

@@ -1,0 +1,283 @@
+.\" amdgpu_exporter(1) manual page
+.\" SPDX-License-Identifier: MIT
+.TH AMDGPU_EXPORTER 1 "2026-12-13" "amdgpu_exporter 0.3.0" "User Commands"
+.SH NAME
+amdgpu_exporter \- Prometheus exporter for AMD GPUs using the amdgpu driver
+.SH SYNOPSIS
+.B amdgpu_exporter
+.RI [ options ]
+.SH DESCRIPTION
+.B amdgpu_exporter
+serves metrics about AMD GPUs in the Prometheus text exposition format.
+It reads the
+.BR amdgpu (4)
+kernel driver directly: sysfs and hwmon attributes, the binary
+.I gpu_metrics
+table written by the GPU's System Management Unit (SMU), the
+.B AMDGPU_INFO
+ioctl on the render node, the ROCm KFD process statistics, and optionally
+DRM fdinfo.
+It runs no external programs and needs neither ROCm nor
+.BR amd\-smi .
+.PP
+GPUs are discovered on every scrape, so driver reloads, GPU resets and
+hot\-plugged GPUs are picked up without a restart.
+A GPU in runtime\-PM suspend is not woken: only its identity and
+.B amdgpu_runtime_suspended
+are reported unless
+.B \-\-collector.wake\-suspended
+is given.
+.SH OPTIONS
+Options take one or two leading dashes.
+Boolean options are turned off with
+.BR \-\-option=false .
+.SS Web
+.TP
+.BI \-\-web.listen\-address= address
+Address and port to listen on.
+Default:
+.BR :9852 ,
+all interfaces.
+See
+.BR SECURITY .
+.TP
+.BI \-\-web.telemetry\-path= path
+Path of the metrics endpoint.
+Default:
+.BR /metrics .
+.TP
+.BI \-\-web.tls\-cert\-file= file
+PEM certificate.
+Together with
+.B \-\-web.tls\-key\-file
+the exporter serves HTTPS (TLS 1.2 or later).
+.TP
+.BI \-\-web.tls\-key\-file= file
+PEM private key.
+.TP
+.BI \-\-web.max\-requests= n
+Maximum scrapes running or waiting at once.
+Scrapes run one at a time; beyond
+.I n
+requests are refused with HTTP 503.
+Default: 4.
+.SS Collectors
+.TP
+.BR \-\-collector.gpu\-metrics " (default: on)"
+Decode the SMU
+.I gpu_metrics
+table (format v1.1 to v1.3, used by discrete RDNA2, RDNA3 and RDNA4 GPUs):
+SMU temperatures, activity, clocks, slot PCIe link, voltages and
+per\-reason throttling.
+.TP
+.BR \-\-collector.dpm " (default: on)"
+Active level and clock of
+.IR pp_dpm_sclk ,
+.IR pp_dpm_mclk ,
+.I pp_dpm_fclk
+and
+.IR pp_dpm_socclk .
+.TP
+.BR \-\-collector.ioctl " (default: on)"
+Query the render node with the
+.B AMDGPU_INFO
+ioctl: hardware configuration, IP block versions, VBIOS, memory limits,
+VRAM\-lost (GPU reset) counter, evictions and bytes moved.
+Needs read/write access to
+.IR /dev/dri/renderD* .
+.TP
+.BR \-\-collector.kfd " (default: on)"
+ROCm/HIP/OpenCL compute processes from
+.IR /sys/class/kfd :
+VRAM, SDMA and eviction time, CU occupancy and SVM page counters,
+labelled with PID and process name.
+.TP
+.BR \-\-collector.power\-profile " (default: on)"
+The active workload profile from
+.IR pp_power_profile_mode .
+On RDNA3 and RDNA4 each read costs one SMU table transfer per profile.
+.TP
+.BR \-\-collector.fdinfo " (default: off)"
+Per\-process engine time and memory for every DRM client, from
+.IR /proc/*/fdinfo .
+Seeing other users' processes needs root or
+.BR CAP_SYS_PTRACE .
+.TP
+.BI \-\-collector.process\-limit= n
+Report at most
+.I n
+processes per per\-process collector (fdinfo, kfd), largest memory first.
+.B amdgpu_process_series_dropped
+counts the rest.
+0 means unlimited.
+Default: 100.
+.TP
+.BR \-\-collector.serial\-number " (default: off)"
+Include the board serial number in
+.BR amdgpu_card_info .
+.TP
+.BR \-\-collector.wake\-suspended " (default: off)"
+Read sensors of runtime\-suspended GPUs.
+This wakes them and, when scraped periodically, keeps them awake.
+.SS Paths
+.TP
+.BI \-\-path.sysfs= dir
+sysfs mount point.
+Default:
+.BR /sys .
+.TP
+.BI \-\-path.procfs= dir
+procfs mount point.
+Default:
+.BR /proc .
+.TP
+.BI \-\-path.dev= dir
+devfs mount point, for
+.IR dri/renderD* .
+Default:
+.BR /dev .
+.SS Other
+.TP
+.BI \-\-log.level= level
+.BR debug ,
+.BR info ,
+.B warn
+or
+.BR error .
+Logs go to standard error.
+Default:
+.BR info .
+.TP
+.B \-\-version
+Print the version and exit.
+.TP
+.BR \-h ", " \-\-help
+Print a summary of options and exit.
+.SH METRICS
+All metric names start with
+.BR amdgpu_ .
+Per\-GPU series carry the labels
+.B card
+(e.g.\&
+.IR card1 )
+and
+.B pci
+(e.g.\&
+.IR 0000:03:00.0 ).
+Units are base units: seconds, bytes, hertz, watts, volts, degrees Celsius;
+.B _ratio
+metrics range from 0 to 1.
+.PP
+Notable series:
+.TP
+.B amdgpu_gpu_busy_ratio\fR, \fPamdgpu_memory_used_bytes\fR, \fPamdgpu_temperature_celsius
+Utilisation, memory and temperatures from sysfs and hwmon.
+.TP
+.B amdgpu_smu_throttle_active{reason}
+1 while the named throttler (power, current, thermal, VR) limits the GPU.
+.TP
+.B amdgpu_vram_lost_total
+Increases when a GPU reset loses VRAM contents.
+.TP
+.B amdgpu_pcie_replays_total
+PCIe link\-layer replays; a rising count indicates signal\-integrity problems.
+.TP
+.B amdgpu_ioctl_success
+0 if the render node could not be opened.
+.TP
+.B amdgpu_scrape_errors
+Unexpected read or parse errors for a GPU during the last scrape.
+.PP
+The full list, with help text, is served by the endpoint itself.
+.SH FILES
+.TP
+.I /sys/class/drm/card*/device/
+Driver attributes, hwmon,
+.IR gpu_metrics ,
+DPM tables, firmware versions, RAS counters.
+.TP
+.I /sys/class/kfd/kfd/
+KFD topology and per\-process statistics.
+.TP
+.I /dev/dri/renderD*
+Render nodes, opened for
+.B AMDGPU_INFO
+queries only.
+.TP
+.I /proc/*/comm\fR, \fP/proc/*/fd\fR, \fP/proc/*/fdinfo
+Process names; DRM client statistics.
+.TP
+.I /etc/default/amdgpu_exporter
+.TQ
+.I /etc/sysconfig/amdgpu_exporter
+.TQ
+.I /etc/conf.d/amdgpu_exporter
+Arguments for the systemd service in the
+.B AMDGPU_EXPORTER_ARGS
+variable (Debian, Fedora and Arch respectively).
+.SH EXIT STATUS
+.TP
+.B 0
+Stopped by SIGINT or SIGTERM after a graceful shutdown, or
+.B \-\-version
+was given.
+.TP
+.B 1
+The HTTP server failed, for example because the address is in use.
+.TP
+.B 2
+Invalid command\-line option.
+.SH SECURITY
+The endpoint has no authentication.
+It exposes hardware identity and, with the kfd and fdinfo collectors,
+the PIDs and names of processes using the GPU.
+Listen on an address only the Prometheus server can reach, restrict
+clients with a firewall or the unit's
+.B IPAddressAllow=
+setting, or enable TLS and put an authenticating reverse proxy in front.
+.PP
+The supplied systemd unit runs the exporter as a transient unprivileged user
+.RB ( DynamicUser= )
+with no capabilities, a read\-only file system, a system\-call allowlist,
+and access to no devices except DRM render nodes.
+See
+.I SECURITY.md
+in the documentation directory for the full review.
+.SH EXAMPLES
+Run in the foreground, listening only on localhost:
+.PP
+.RS
+.EX
+amdgpu_exporter \-\-web.listen\-address=127.0.0.1:9852
+.EE
+.RE
+.PP
+Enable the service with the packaged unit:
+.PP
+.RS
+.EX
+systemctl enable \-\-now amdgpu_exporter
+curl \-s localhost:9852/metrics | grep \-v \(aq^#\(aq | head
+.EE
+.RE
+.PP
+Prometheus scrape configuration:
+.PP
+.RS
+.EX
+scrape_configs:
+  \- job_name: amdgpu
+    static_configs:
+      \- targets: [\(aqgaming\-rig:9852\(aq]
+.EE
+.RE
+.SH SEE ALSO
+.BR amdgpu (4),
+.BR systemd.exec (5),
+.BR prometheus (1),
+.BR node_exporter (1)
+.PP
+Linux kernel documentation:
+.I Documentation/gpu/amdgpu/thermal.rst
+and
+.IR Documentation/gpu/drm\-usage\-stats.rst .

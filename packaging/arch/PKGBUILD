@@ -1,0 +1,37 @@
+# Maintainer: Scott <scott at example dot invalid>
+
+pkgname=amdgpu-exporter
+_name=amdgpu_exporter
+_src=amd-collector
+pkgver=0.3.0
+pkgrel=1
+pkgdesc='Prometheus exporter for AMD GPUs (sysfs, hwmon, gpu_metrics, fdinfo; no ROCm needed)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/o1crimsor1o/amd-collector'
+license=('MIT')
+makedepends=('go>=1.22' 'make')
+backup=("etc/conf.d/$_name")
+source=("$_src-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+# Run `updpkgsums` once the v$pkgver tag exists. `make arch` builds from the
+# local tree with --skipchecksums instead.
+sha256sums=('SKIP')
+
+build() {
+  cd "$_src-$pkgver"
+  export GOTOOLCHAIN=local GOPROXY=off GOFLAGS='-mod=readonly -modcacherw'
+  make build VERSION="$pkgver"
+}
+
+check() {
+  cd "$_src-$pkgver"
+  export GOTOOLCHAIN=local GOPROXY=off GOFLAGS='-mod=readonly -modcacherw'
+  make test
+}
+
+package() {
+  cd "$_src-$pkgver"
+  make install DESTDIR="$pkgdir" PREFIX=/usr BINDIR=/usr/bin MANDIR=/usr/share/man \
+    UNITDIR=/usr/lib/systemd/system ENVFILE="/etc/conf.d/$_name"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md REVIEW.md SECURITY.md -t "$pkgdir/usr/share/doc/$pkgname/"
+}

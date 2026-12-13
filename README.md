@@ -1,0 +1,146 @@
+# amd-collector: amdgpu_exporter
+
+Source: <https://github.com/o1crimsor1o/amd-collector>
+
+Prometheus exporter for AMD GPUs, written in pure Go with no dependencies outside the
+standard library. It reads the `amdgpu` kernel driver directly and never runs
+`amd-smi`, `rocm-smi` or any other program. It needs no ROCm and no cgo. The
+binary links no shared libraries: it is built as PIE, so it uses only the ELF loader.
+Build with `make GO_BUILDFLAGS=-trimpath` for a fully static non-PIE binary,
+for example for a `FROM scratch` container.
+
+| Source | What you get |
+|---|---|
+| `/sys/class/drm/cardN/device/*` | busy %, VRAM/GTT, PCIe link, performance level, card identity |
+| `device/hwmon/hwmonN/*` | edge/junction/mem temps, power, power caps, fan RPM/PWM, sclk/mclk, vddgfx |
+| `device/pp_dpm_{sclk,mclk,fclk,socclk}` | active DPM level and clock, level count, max clock |
+| `device/gpu_metrics` (binary, v1.1–v1.3) | SMU temps incl. VR, gfx/umc/media activity, socket power, all clocks, real slot PCIe link, voltages, **per-reason throttling** |
+| `device/fw_version/*`, `pcie_replay_count`, `pp_power_profile_mode`, `ras/*_err_count` | every firmware version, PCIe link replays, active workload profile, RAS error counters |
+| `AMDGPU_INFO` ioctl on `/dev/dri/renderD*` | CU/SE/ROP counts, VRAM type and bus width, L0/L1/L2/Infinity Cache sizes, IP block versions (GC 12.0.1, VCN…), VBIOS name/part/date, usable VRAM and max allocation, **VRAM-lost (GPU reset) counter**, evictions, bytes moved, CPU page faults |
+| `/sys/class/kfd/kfd/proc/*` | ROCm/HIP/OpenCL compute processes: VRAM, SDMA time, eviction time, CU occupancy, SVM faults and migrations |
+| `/proc/*/fdinfo/*` (opt-in) | per-process engine time and VRAM/GTT use for graphics clients |
+
+The `AMDGPU_INFO` queries are the ones libdrm_amdgpu and Mesa make, issued with a plain
+`ioctl(2)` from Go: the same data `amd-smi` shows for a consumer card, without ROCm.
+
+It has been tested against a `gpu_metrics` v1.3 table generated from the kernel's own
+C struct, which is the layout RDNA2/3/4 dGPUs (RX 6000/7000/9000) emit.
+
+## Build and run
+
+```sh
+make build test
+./bin/amdgpu_exporter --help
+./bin/amdgpu_exporter                     # listens on :9852, /metrics
+sudo make install PREFIX=/usr              # binary, man page, unit, arguments file
+man amdgpu_exporter
+```
+
+`make vet` also lints the man page, and `make fuzz FUZZTIME=1m` runs the fuzzers.
+
+Flags:
+
+| Flag | Default | |
+|---|---|---|
+| `--web.listen-address` | `:9852` | no authentication: see Security |
+| `--web.telemetry-path` | `/metrics` | |
+| `--web.tls-cert-file` / `--web.tls-key-file` | | HTTPS, TLS 1.2+ |
+| `--web.max-requests` | `4` | scrapes running or waiting; more get 503 |
+| `--collector.gpu-metrics` | `true` | decode the SMU table |
+| `--collector.dpm` | `true` | parse `pp_dpm_*` |
+| `--collector.fdinfo` | `false` | per-process; needs root or `CAP_SYS_PTRACE` to see other users' processes |
+| `--collector.ioctl` | `true` | `AMDGPU_INFO` queries; needs rw on `/dev/dri/renderD*` (group `render`) |
+| `--collector.kfd` | `true` | ROCm compute processes; no privileges needed |
+| `--collector.power-profile` | `true` | the costliest read here (SMU table transfers on RDNA3/4) |
+| `--collector.process-limit` | `100` | max processes per fdinfo/kfd collector, largest memory first |
+| `--collector.serial-number` | `false` | add the board serial number to `amdgpu_card_info` |
+| `--collector.wake-suspended` | `false` | read a runtime-suspended GPU (this wakes it) |
+| `--path.sysfs` / `--path.procfs` / `--path.dev` | `/sys` / `/proc` / `/dev` | for containers |
+| `--log.level` | `info` | |
+
+## Packages
+
+```sh
+make arch     # Arch / CachyOS: makepkg from the local tree
+make deb      # Debian / Ubuntu: dpkg-buildpackage -b
+make rpm      # Fedora / RHEL: rpmbuild -ba
+make dist     # source tarball, laid out like GitHub's /archive/ tarball
+```
+
+All three install `/usr/bin/amdgpu_exporter`, `amdgpu_exporter(1)`,
+`amdgpu_exporter.service`, and an arguments file read by the unit:
+
+| Distro | Package | Arguments file |
+|---|---|---|
+| Arch | `amdgpu-exporter` | `/etc/conf.d/amdgpu_exporter` |
+| Debian | `amdgpu-exporter` | `/etc/default/amdgpu_exporter` |
+| Fedora | `amdgpu-exporter` | `/etc/sysconfig/amdgpu_exporter` |
+
+```sh
+sudo systemctl enable --now amdgpu_exporter
+curl -s localhost:9852/metrics | grep -v '^#' | head
+```
+
+For the AUR, push the tag `v0.3.0` to `o1crimsor1o/amd-collector`, run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`
+in `packaging/arch`, and push `PKGBUILD` and `.SRCINFO` to `ssh://aur@aur.archlinux.org/amdgpu-exporter.git`.
+
+When bumping the version, change it in `Makefile`, `packaging/rpm/*.spec` (Version and
+%changelog), `packaging/debian/changelog` and `packaging/arch/PKGBUILD`.
+
+## Prometheus
+
+```yaml
+scrape_configs:
+  - job_name: amdgpu
+    static_configs:
+      - targets: ['gaming-rig:9852']
+```
+
+Useful queries:
+
+```promql
+amdgpu_gpu_busy_ratio                                   # graphics busy 0-1
+amdgpu_memory_used_bytes{pool="vram"} / amdgpu_memory_total_bytes{pool="vram"}
+amdgpu_temperature_celsius{sensor="junction"}
+amdgpu_power_watts / amdgpu_power_cap_watts             # how close to the power limit
+amdgpu_smu_throttle_active == 1                         # what's throttling right now
+increase(amdgpu_vram_lost_total[1h]) > 0                # the GPU reset and lost VRAM
+rate(amdgpu_pcie_replays_total[5m]) > 0                 # PCIe link errors (riser/slot)
+rate(amdgpu_buffer_evictions_total[5m])                 # VRAM pressure
+sum by (comm) (rate(amdgpu_process_engine_seconds_total{engine="gfx"}[1m]))
+```
+
+Example alerts:
+
+```yaml
+- alert: AMDGPUHot
+  expr: amdgpu_temperature_celsius{sensor="junction"} > 100
+  for: 2m
+- alert: AMDGPUReset
+  expr: increase(amdgpu_vram_lost_total[10m]) > 0
+- alert: AMDGPUThermalThrottle
+  expr: max by (card, reason) (amdgpu_smu_throttle_active{reason=~"temp_.*"}) == 1
+  for: 1m
+```
+
+## Security
+
+The endpoint has **no authentication**, and with the default collectors it exposes
+hardware identity plus the PIDs and names of ROCm compute processes. Bind it to an
+address only Prometheus can reach (`127.0.0.1`, a tailnet IP), or uncomment
+`IPAddressAllow=` in the unit, and consider TLS (the unit has a `LoadCredential=` example).
+The packaged unit runs with no capabilities as a dynamic user, with a read-only file
+system and a syscall allowlist; `systemd-analyze security` rates it 1.6 "OK".
+See `SECURITY.md` for the line-by-line review.
+
+## Notes
+
+- **PCIe:** Navi GPUs sit behind an on-package PCIe switch, so `amdgpu_pcie_link_*`
+  (from sysfs) can show the GPU-to-switch link rather than the slot.
+  `amdgpu_smu_pcie_link_*` is the real slot link.
+- **Energy:** `amdgpu_smu_energy_accumulator_total` only appears where the firmware fills
+  it in (on RDNA4, SMU 14.0.3 with newer PMFW). Its units are ASIC-specific.
+- **Runtime PM:** reading sensors on a GPU in runtime suspend wakes it up, so suspended
+  cards report only `amdgpu_card_info` and `amdgpu_runtime_suspended 1`.
+
+See `REVIEW.md` for a line-by-line walkthrough of the code.

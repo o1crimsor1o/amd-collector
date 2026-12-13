@@ -1,0 +1,23 @@
+amdgpu-exporter (0.3.0-1) unstable; urgency=medium
+
+  * Security hardening: label UTF-8 sanitising, bounded concurrent scrapes,
+    panic-safe scrape lock, process series limit, opt-in serial number,
+    optional TLS, stricter systemd sandbox.
+  * Add amdgpu_exporter(1) man page.
+  * Source moved to github.com/o1crimsor1o/amd-collector.
+
+ -- Scott <scott@example.invalid>  Sun, 13 Dec 2026 03:00:00 -0500
+
+amdgpu-exporter (0.2.0-1) unstable; urgency=medium
+
+  * AMDGPU_INFO ioctl collector (hardware identity, VRAM-lost, evictions).
+  * ROCm/KFD compute process statistics.
+  * Firmware versions, PCIe replays, power profile and RAS counters.
+
+ -- Scott <scott@example.invalid>  Sun, 13 Dec 2026 02:15:00 -0500
+
+amdgpu-exporter (0.1.0-1) unstable; urgency=medium
+
+  * Initial release.
+
+ -- Scott <scott@example.invalid>  Sun, 13 Dec 2026 01:55:00 -0500
