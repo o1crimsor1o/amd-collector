@@ -90,7 +90,7 @@ what the exporter is meant to read.
    every file it can see, not just the energy counter.
 6. Keep the packaged unit and put changes in a `systemctl edit` drop-in: upgrades replace
    the unit itself. Check it with `systemd-analyze security amd-collector`,
-   which should report about 1.6 "OK".
+   which should report about 1.6 "OK", or 2.0 with `CAP_SYS_PTRACE` added.
 
 ---
 
@@ -180,8 +180,8 @@ what the exporter is meant to read.
 | gpumetrics.go 101–103 | **Bounds:** effective size = min(header size, bytes read), and ≥ 96 is required before any field read. The header can't claim more than was read. |
 | gpumetrics.go 140, 144 | v1.2/v1.3 fields are gated on revision *and* size, so there is no out-of-range read on a truncated table (test `TestDecodeGPUMetricsRejects`, fuzzer `FuzzDecodeGPUMetrics`: about 1 million executions, no crash). |
 | fdinfo.go 60 | Only numeric `/proc` entries. |
-| fdinfo.go 65 | `EACCES` on other users' `fd/` is skipped. The exporter never tries to raise privileges to read them. |
-| fdinfo.go 74–75 | The fd *target* is user-influenced (any path), but it is only compared with the prefix `/dev/dri/`, never opened. Only root can create entries under `/dev/dri`, so a user can't fake a GPU fd. |
+| fdinfo.go 65 | If another user's `fd/` can't be read, the scan tries `fdinfo/`, which the kernel allows only with `CAP_SYS_PTRACE` (since 0.5.1). If that fails too, the process is skipped. The exporter never tries to raise privileges. |
+| fdinfo.go 74–75 | The fd *target* is user-influenced (any path), but it is only compared with the prefix `/dev/dri/`, never opened. Only root can create entries under `/dev/dri`, so a user can't fake a GPU fd. In the `fdinfo/` fallback there is no target to check, so an fd counts only if its kernel-generated fdinfo says `drm-driver: amdgpu`. |
 | fdinfo.go 78 | fdinfo is opened via `/proc/<pid>/fdinfo/<fd>`, which is kernel-generated. Content is parsed with no size assumptions (`parseFdinfoText` L161). Fuzzed. |
 | fdinfo.go 86–90 | Clients are deduplicated by kernel-assigned client ID, so a user can't double-count usage by `dup`ing fds. |
 | fdinfo.go 97 | `comm` is the **untrusted string** behind S1. It flows only into a label value, handled by expo L85–87. |

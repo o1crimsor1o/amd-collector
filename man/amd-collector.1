@@ -106,7 +106,13 @@ On RDNA3 and RDNA4 each read costs one SMU table transfer per profile.
 Per\-process engine time and memory for every DRM client, from
 .IR /proc/*/fdinfo .
 Seeing other users' processes needs root or
-.BR CAP_SYS_PTRACE .
+.BR CAP_SYS_PTRACE ,
+which the packaged service needs too: add
+.B CapabilityBoundingSet=CAP_SYS_PTRACE
+and
+.B AmbientCapabilities=CAP_SYS_PTRACE
+under [Service] with
+.BR "systemctl edit amd\-collector" .
 .TP
 .BI \-\-collector.process\-limit= n
 Report at most

@@ -39,8 +39,8 @@ it has run on is an RX 9070 XT and a Ryzen 7 9800X3D with its integrated GPU. An
 should work but hasn't been tried.
 
 GPU metrics start with `amdgpu_`, CPU metrics with `amdcpu_`, and metrics about the exporter
-itself with `amd_collector_`. The endpoint
-itself serves the full list with help text. The CPU metrics are:
+itself with `amd_collector_`. The endpoint serves the full list with help text. The CPU
+metrics are:
 
 | Metric | Labels | |
 |---|---|---|
@@ -115,8 +115,8 @@ AMD_COLLECTOR_ARGS="--web.listen-address=127.0.0.1:9852 --collector.kfd=false --
 ```
 
 Then run `sudo systemctl restart amd-collector`. Options that need extra access
-(`--collector.fdinfo` for other users' processes, `--collector.cpu-power`) also need a
-`systemctl edit` drop-in.
+also need a `systemctl edit` drop-in: see [Per-process GPU use](#per-process-gpu-use) and
+[CPU power](#cpu-power).
 
 Flags (write booleans as `--option=false`; `--option false` is refused):
 
@@ -128,7 +128,7 @@ Flags (write booleans as `--option=false`; `--option false` is refused):
 | `--web.max-requests` | `64` | requests waiting for a collection; more get 503 |
 | `--collector.gpu-metrics` | `true` | decode the SMU table |
 | `--collector.dpm` | `true` | parse `pp_dpm_*` |
-| `--collector.fdinfo` | `false` | per-process; needs root or `CAP_SYS_PTRACE` to see other users' processes |
+| `--collector.fdinfo` | `false` | per-process; see [Per-process GPU use](#per-process-gpu-use) |
 | `--collector.ioctl` | `true` | `AMDGPU_INFO` queries; needs rw on `/dev/dri/renderD*` (group `render`) |
 | `--collector.kfd` | `true` | ROCm compute processes; no privileges needed |
 | `--collector.power-profile` | `true` | the costliest read here (SMU table transfers on RDNA3/4) |
@@ -140,6 +140,23 @@ Flags (write booleans as `--option=false`; `--option false` is refused):
 | `--path.sysfs` / `--path.procfs` / `--path.dev` | `/sys` / `/proc` / `/dev` | for containers |
 | `--log.level` | `info` | `debug`, `info`, `warn` or `error` |
 | `--version` | | print the version and exit |
+
+## Per-process GPU use
+
+`--collector.fdinfo` reports GPU time and VRAM for each program. The service runs as its own
+user, so it also needs a capability to see yours. Run `sudo systemctl edit amd-collector`
+and add:
+
+```ini
+[Service]
+CapabilityBoundingSet=CAP_SYS_PTRACE
+AmbientCapabilities=CAP_SYS_PTRACE
+```
+
+Add `--collector.fdinfo` to the arguments file and restart the service. `CAP_SYS_PTRACE` lets
+the exporter inspect every process, and the endpoint will show program names to anyone who
+can connect, so [restrict access](#security) first. This needs 0.5.1 or newer: 0.5.0 and
+older report no processes with this setup.
 
 ## CPU power
 
@@ -184,20 +201,25 @@ All three install `/usr/bin/amd-collector`, `amd-collector(1)`,
 | Debian | `amd-collector` | `/etc/default/amd-collector` |
 | Fedora | `amd-collector` | `/etc/sysconfig/amd-collector` |
 
-For the AUR, push the release tag to `o1crimsor1o/amd-collector`, run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`
-in `packaging/arch`, and push `PKGBUILD` and `.SRCINFO` to `ssh://aur@aur.archlinux.org/amd-collector.git`.
-
 The `amdgpu-exporter` package in the AUR is an unrelated ROCm-based project.
 
-To bump the version everywhere, run `scripts/bump-version.sh X.Y.Z "What changed"`.
+Version bumps, releases and AUR publishing are described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Prometheus
 
+On the Prometheus server, add this to `prometheus.yml`, with this machine's name or address:
+
 ```yaml
 scrape_configs:
-  - job_name: amdgpu
+  - job_name: amd-collector
     static_configs:
       - targets: ['gaming-rig:9852']
+```
+
+If this machine has a firewall, let only the Prometheus server in. With ufw:
+
+```sh
+sudo ufw allow from 192.0.2.10 to any port 9852 proto tcp
 ```
 
 Useful queries:
@@ -260,15 +282,17 @@ until there is data for them.
 
 ## Development
 
-Push to `develop`; production is `main`, reached only by a pull request from `develop`
-with every check green; releases are `vX.Y.Z` tags on `main`, published after an approval
-gate with signed build provenance. See `CONTRIBUTING.md`.
+`develop` is the default branch and where work happens, so it can be ahead of the latest
+release. `main` is production: it changes only by a pull request from `develop` with every
+required check green. Releases are `vX.Y.Z` tags on `main`, published after an approval gate
+with signed build provenance. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Security
 
 The endpoint has **no authentication**, and with the default collectors it exposes
 hardware identity plus the PIDs and names of ROCm compute processes. Bind it to an
-address only Prometheus can reach (`127.0.0.1`, a tailnet IP), or restrict clients with
+address only Prometheus can reach (`127.0.0.1`, a tailnet IP), use a host firewall, or
+restrict clients with
 `sudo systemctl edit amd-collector` (edits to the packaged unit are lost on upgrade):
 
 ```ini
@@ -280,7 +304,8 @@ IPAddressAllow=localhost 192.0.2.10
 Both lines are needed: `IPAddressAllow=` alone restricts nothing. Consider TLS too (the
 unit has a `LoadCredential=` example).
 The packaged unit runs with no capabilities as a dynamic user, with a read-only file
-system and a syscall allowlist; `systemd-analyze security` rates it 1.6 "OK".
+system and a syscall allowlist; `systemd-analyze security` rates it 1.6 "OK"
+(2.0 with `CAP_SYS_PTRACE` added).
 See `SECURITY.md` for the line-by-line review.
 
 ## Notes
