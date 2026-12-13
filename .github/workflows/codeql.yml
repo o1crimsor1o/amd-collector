@@ -1,4 +1,4 @@
-# CodeQL static analysis (security-extended queries). Results appear under
+# CodeQL static analysis (security-extended queries) on every push and PR. Results appear under
 # Security → Code scanning; "Analyze (go)" is a required check on main.
 name: CodeQL
 
@@ -7,8 +7,6 @@ on:
     branches: [develop, main]
   pull_request:
     branches: [develop, main]
-  schedule:
-    - cron: "17 6 * * 1" # weekly, Monday 06:17 UTC
 
 permissions:
   contents: read
@@ -22,6 +20,8 @@ defaults:
 jobs:
   analyze:
     name: Analyze (go)
+    # Cost guard: public repositories only (see ci.yml).
+    if: github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

@@ -14,6 +14,9 @@ on:
 permissions:
   contents: read
 
+# Cost guard: every job requires the repository to be public, where GitHub's
+# standard runners are free. If the repo is made private (or visibility is
+# unknown) jobs skip instead of consuming paid minutes. Never use larger runners.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -27,6 +30,7 @@ defaults:
 jobs:
   lint-test:
     name: lint-test (go ${{ matrix.go }})
+    if: github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -52,6 +56,7 @@ jobs:
 
   govulncheck:
     name: govulncheck
+    if: github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -65,7 +70,7 @@ jobs:
   fuzz:
     name: fuzz
     # Only gates production: PRs into main. Skipped jobs count as passing.
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    if: github.event.repository.private == false && github.event_name == 'pull_request' && github.base_ref == 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -81,7 +86,7 @@ jobs:
   production-source:
     name: production-source
     # Production (main) only accepts pull requests from develop.
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    if: github.event.repository.private == false && github.event_name == 'pull_request' && github.base_ref == 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -98,6 +103,7 @@ jobs:
 
   packages:
     name: packages
+    if: github.event.repository.private == false
     uses: ./.github/workflows/packages.yml
     with:
       upload: false

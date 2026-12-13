@@ -75,6 +75,7 @@ jobs:
           name: pkg-deb
           path: build/deb/*.deb
           if-no-files-found: error
+          retention-days: 5
 
   rpm:
     name: rpm
@@ -104,6 +105,7 @@ jobs:
             build/rpm/RPMS/*/*.rpm
             build/rpm/SRPMS/*.src.rpm
           if-no-files-found: error
+          retention-days: 5
 
   arch:
     name: arch
@@ -133,3 +135,4 @@ jobs:
           name: pkg-arch
           path: build/arch/*.pkg.tar.zst
           if-no-files-found: error
+          retention-days: 5

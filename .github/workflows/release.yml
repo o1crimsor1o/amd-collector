@@ -23,6 +23,9 @@ defaults:
 jobs:
   verify:
     name: verify
+    # Cost guard: public repositories only (see ci.yml). Every other job
+    # needs verify, so they all skip with it.
+    if: github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -86,6 +89,7 @@ jobs:
           name: binaries
           path: out/*
           if-no-files-found: error
+          retention-days: 5 # the release keeps the files; don't hold storage
 
   publish:
     name: publish
