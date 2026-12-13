@@ -1,4 +1,5 @@
-# CodeQL static analysis (security-extended queries) on every push and PR. Results appear under
+# CodeQL static analysis (security-extended queries) on every push and PR,
+# and weekly to catch newly added queries. Results appear under
 # Security → Code scanning; "Analyze (go)" is a required check on main.
 name: CodeQL
 
@@ -7,6 +8,8 @@ on:
     branches: [develop, main]
   pull_request:
     branches: [develop, main]
+  schedule:
+    - cron: "23 5 * * 1" # Mondays; runs on the default branch
 
 permissions:
   contents: read

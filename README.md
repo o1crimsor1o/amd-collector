@@ -38,14 +38,16 @@ man amdgpu_exporter
 
 `make vet` also lints the man page, and `make fuzz FUZZTIME=1m` runs the fuzzers.
 
-Flags:
+`make install` keeps an arguments file that already exists.
+
+Flags (write booleans as `--option=false`; `--option false` is refused):
 
 | Flag | Default | |
 |---|---|---|
 | `--web.listen-address` | `:9852` | no authentication: see Security |
 | `--web.telemetry-path` | `/metrics` | |
 | `--web.tls-cert-file` / `--web.tls-key-file` | | HTTPS, TLS 1.2+ |
-| `--web.max-requests` | `4` | scrapes running or waiting; more get 503 |
+| `--web.max-requests` | `64` | requests waiting for a collection; more get 503 |
 | `--collector.gpu-metrics` | `true` | decode the SMU table |
 | `--collector.dpm` | `true` | parse `pp_dpm_*` |
 | `--collector.fdinfo` | `false` | per-process; needs root or `CAP_SYS_PTRACE` to see other users' processes |
@@ -133,8 +135,17 @@ gate with signed build provenance. See `CONTRIBUTING.md`.
 
 The endpoint has **no authentication**, and with the default collectors it exposes
 hardware identity plus the PIDs and names of ROCm compute processes. Bind it to an
-address only Prometheus can reach (`127.0.0.1`, a tailnet IP), or uncomment
-`IPAddressAllow=` in the unit, and consider TLS (the unit has a `LoadCredential=` example).
+address only Prometheus can reach (`127.0.0.1`, a tailnet IP), or restrict clients with
+`sudo systemctl edit amdgpu_exporter` (edits to the packaged unit are lost on upgrade):
+
+```ini
+[Service]
+IPAddressDeny=any
+IPAddressAllow=localhost 192.0.2.10
+```
+
+Both lines are needed: `IPAddressAllow=` alone restricts nothing. Consider TLS too (the
+unit has a `LoadCredential=` example).
 The packaged unit runs with no capabilities as a dynamic user, with a read-only file
 system and a syscall allowlist; `systemd-analyze security` rates it 1.6 "OK".
 See `SECURITY.md` for the line-by-line review.
@@ -146,6 +157,10 @@ See `SECURITY.md` for the line-by-line review.
   `amdgpu_smu_pcie_link_*` is the real slot link.
 - **Energy:** `amdgpu_smu_energy_accumulator_total` only appears where the firmware fills
   it in (on RDNA4, SMU 14.0.3 with newer PMFW). Its units are ASIC-specific.
+- **SMU memory clock:** on RDNA4 (seen on an RX 9070 XT) the firmware's *average* uclk is
+  twice the actual clock. `amdgpu_smu_clock_hz{clock="uclk",kind="average"}` reports it
+  unchanged; use `kind="current"` or `amdgpu_clock_hz{clock="mclk"}`.
+- **Scrapes:** results are shared between requests and reused for one second.
 - **Runtime PM:** reading sensors on a GPU in runtime suspend wakes it up, so suspended
   cards report only `amdgpu_card_info` and `amdgpu_runtime_suspended 1`.
 

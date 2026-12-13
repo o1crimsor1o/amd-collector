@@ -67,7 +67,7 @@ var (
 	mSMUActivity    = gaugeDef("smu_activity_ratio", "Average engine activity reported by SMU firmware (0-1).")
 	mSMUPower       = gaugeDef("smu_socket_power_watts", "Average socket power reported by SMU firmware.")
 	mSMUEnergy      = counterDef("smu_energy_accumulator_total", "Raw SMU energy accumulator. Units are ASIC-specific (often 15.259 uJ); prefer rate() comparisons.")
-	mSMUClock       = gaugeDef("smu_clock_hz", "Clock frequency reported by SMU firmware.")
+	mSMUClock       = gaugeDef("smu_clock_hz", "Clock frequency reported by SMU firmware. On RDNA4 the uclk average is twice the actual clock.")
 	mSMUFan         = gaugeDef("smu_fan_speed_rpm", "Fan speed reported by SMU firmware.")
 	mSMUPCIeWidth   = gaugeDef("smu_pcie_link_width_lanes", "PCIe link width as seen by the SMU (the real slot link).")
 	mSMUPCIeSpeed   = gaugeDef("smu_pcie_link_speed_gts", "PCIe link speed in GT/s as seen by the SMU (the real slot link).")
@@ -79,7 +79,7 @@ var (
 // Per-process (fdinfo).
 var (
 	mProcEngine = counterDef("process_engine_seconds_total", "Cumulative engine busy time of a process (drm-engine-<engine>).")
-	mProcMemory = gaugeDef("process_memory_bytes", "GPU memory of a process (drm-<kind>-<region>).")
+	mProcMemory = gaugeDef("process_memory_bytes", "GPU memory of a process (drm-<kind>-<region>). Regions other than vram and gtt appear only when used.")
 )
 
 // Extra driver sysfs.
@@ -92,7 +92,7 @@ var (
 
 // AMDGPU_INFO ioctl.
 var (
-	mIoctlOK       = gaugeDef("ioctl_success", "1 if the render node could be opened for AMDGPU_INFO queries.")
+	mIoctlOK       = gaugeDef("ioctl_success", "1 if the render node could be opened and answered AMDGPU_INFO queries.")
 	mDeviceInfo    = gaugeDef("device_info", "Hardware identity from AMDGPU_INFO_DEV_INFO; value is always 1.")
 	mComputeUnits  = gaugeDef("compute_units", "Active compute units.")
 	mShaderEngines = gaugeDef("shader_engines", "Shader engines.")

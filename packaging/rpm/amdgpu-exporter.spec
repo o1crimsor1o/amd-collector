@@ -59,6 +59,7 @@ make test
 %changelog
 * Sun Dec 13 2026 Scott <scott@example.invalid> - 0.3.0-1
 - Security hardening (label sanitising, scrape limits, TLS, process limit)
+- Shared scrapes, stray arguments refused, monotonic engine counters
 - Man page; source moved to github.com/o1crimsor1o/amd-collector
 
 * Sun Dec 13 2026 Scott <scott@example.invalid> - 0.2.0-1

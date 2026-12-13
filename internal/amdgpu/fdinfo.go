@@ -20,10 +20,16 @@ type MemKey struct {
 // process's DRM clients (open files with distinct drm-client-id values).
 type Client struct {
 	PID    int
-	Comm   string
+	Start  uint64            // process start time in clock ticks since boot; 0 if unreadable
+	Comm   string            // process name; arbitrary bytes chosen by the process
 	PDev   string            // PCI address; matches Card.PCIAddr
-	Engine map[string]uint64 // drm-engine-<name>: cumulative busy time in ns
+	Engine map[string]uint64 // drm-engine-<name>: busy time in ns, summed over the open DRM clients
 	Memory map[MemKey]uint64 // bytes
+
+	// ByClient holds the engine times of each open DRM client separately,
+	// keyed by an ID unique on this GPU. Engine drops when a client closes;
+	// the collector uses ByClient to build a counter that doesn't.
+	ByClient map[string]map[string]uint64
 }
 
 var memKinds = []string{"memory", "total", "shared", "resident", "purgeable", "active"}
@@ -73,7 +79,10 @@ func ScanFdinfo(procfs string) ([]Client, error) {
 			if err != nil || info.driver != "amdgpu" || info.pdev == "" {
 				continue
 			}
-			if info.clientID != "" {
+			id := info.clientID
+			if id == "" {
+				id = e.Name() + "/" + fd.Name() // old kernel: no client ID to dedup by
+			} else {
 				ck := info.pdev + "/" + info.clientID
 				if seenClient[ck] {
 					continue
@@ -81,19 +90,21 @@ func ScanFdinfo(procfs string) ([]Client, error) {
 				seenClient[ck] = true
 			}
 
-			if comm == "" {
-				comm, _ = ReadString(filepath.Join(pdir, "comm"))
-			}
 			k := key{pid, info.pdev}
 			c := agg[k]
 			if c == nil {
+				if comm == "" {
+					comm, _ = ReadString(filepath.Join(pdir, "comm"))
+				}
 				c = &Client{
-					PID: pid, Comm: comm, PDev: info.pdev,
+					PID: pid, Start: startTime(pdir), Comm: comm, PDev: info.pdev,
 					Engine: map[string]uint64{}, Memory: map[MemKey]uint64{},
+					ByClient: map[string]map[string]uint64{},
 				}
 				agg[k] = c
 				order = append(order, k)
 			}
+			c.ByClient[id] = info.engine
 			for name, ns := range info.engine {
 				c.Engine[name] += ns
 			}
@@ -108,6 +119,27 @@ func ScanFdinfo(procfs string) ([]Client, error) {
 		out = append(out, *agg[k])
 	}
 	return out, nil
+}
+
+// startTime returns field 22 (starttime) of <pdir>/stat, which together with
+// the PID identifies a process even after the PID is reused. It returns 0 if
+// the file can't be read or parsed.
+func startTime(pdir string) uint64 {
+	s, err := ReadString(filepath.Join(pdir, "stat"))
+	if err != nil {
+		return 0
+	}
+	// Field 2 is "(comm)", and comm may itself contain spaces and
+	// parentheses, so count fields from the last ")".
+	f := strings.Fields(s[strings.LastIndexByte(s, ')')+1:])
+	if len(f) < 20 {
+		return 0
+	}
+	n, err := strconv.ParseUint(f[19], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 type fdinfo struct {

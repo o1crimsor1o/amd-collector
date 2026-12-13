@@ -63,6 +63,8 @@ fuzz:
 # The unit is generated on every install (not a file target) so its paths
 # always match this install's BINDIR and ENVFILE. The man page is installed
 # uncompressed; dh_compress, makepkg and rpmbuild compress it themselves.
+# An existing ENVFILE is kept: overwriting it would undo local settings such
+# as a restricted listen address.
 install:
 	@mkdir -p bin
 	sed -e 's|@BINDIR@|$(BINDIR)|g' -e 's|@ENVFILE@|$(ENVFILE)|g' \
@@ -70,7 +72,11 @@ install:
 	install -Dm755 bin/$(NAME) $(DESTDIR)$(BINDIR)/$(NAME)
 	install -Dm644 bin/$(NAME).service $(DESTDIR)$(UNITDIR)/$(NAME).service
 	install -Dm644 man/$(NAME).1 $(DESTDIR)$(MANDIR)/man1/$(NAME).1
-	install -Dm644 packaging/$(NAME).env $(DESTDIR)$(ENVFILE)
+	@if [ -e "$(DESTDIR)$(ENVFILE)" ]; then \
+		echo "keeping existing $(DESTDIR)$(ENVFILE)"; \
+	else \
+		install -Dm644 packaging/$(NAME).env "$(DESTDIR)$(ENVFILE)"; \
+	fi
 
 # Leaves ENVFILE alone: it may hold local settings.
 uninstall:
