@@ -3,7 +3,7 @@
 %global debug_package %{nil}
 
 Name:           amd-collector
-Version:        0.5.0
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        Prometheus exporter for AMD GPUs and CPUs
 
@@ -58,6 +58,9 @@ make test
 %config(noreplace) %{_sysconfdir}/sysconfig/%{name}
 
 %changelog
+* Sun Dec 13 2026 Scott <166033026+o1crimsor1o@users.noreply.github.com> - 0.5.1-1
+- Fix --collector.fdinfo finding no other users' processes with CAP_SYS_PTRACE alone.
+
 * Sun Dec 13 2026 Scott <166033026+o1crimsor1o@users.noreply.github.com> - 0.5.0-1
 - Rename the program, service, packages and arguments variable to amd-collector.
 - Rename the build_info and scrape_duration_seconds metrics to amd_collector_*

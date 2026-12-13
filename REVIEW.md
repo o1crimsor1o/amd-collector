@@ -183,7 +183,7 @@ same source `nvtop` and `amdgpu_top` use.
 | 21–33 | One row per *(process, GPU)*. |
 | 35 | Memory kinds from the spec. |
 | 59–63 | Only numeric `/proc` entries are processes. |
-| 65–68 | `fd/` of another user's process returns `EACCES` without `CAP_SYS_PTRACE`. It's skipped rather than treated as an error. |
+| 65–68 | `fd/` of another user's process is unreadable even with `CAP_SYS_PTRACE` (mode 0500), so the scan falls back to `fdinfo/`, which that capability does open. Without it the process is skipped rather than treated as an error. |
 | 72–77 | `readlink` before reading fdinfo. A desktop has thousands of fds and a handful are `/dev/dri/*`, so this keeps the scan cheap. |
 | 78–81 | Parse, keeping only `amdgpu` clients with a PCI address. |
 | 86–91 | **Dedup by `drm-client-id`.** One DRM client can be reachable through several fds (`dup`, `fork`, fd passing), and counting each would multiply engine time. The test opens the same client twice to check this. |
