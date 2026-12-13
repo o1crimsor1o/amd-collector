@@ -30,7 +30,7 @@ Larger changes can go on a feature branch with a PR into `develop`. The default 
 ## Promoting to production
 
 1. On `develop`, bump the version if this is a release:
-   `scripts/bump-version.sh 0.5.0 "What changed"`. Review the diff, commit, push.
+   `scripts/bump-version.sh X.Y.Z "What changed"`. Review the diff, commit, push.
 2. Open a PR **`develop` → `main`** (`gh pr create --base main --head develop`).
    Besides CI, PRs into `main` also run the fuzzers and the `production-source` check,
    which rejects any PR into `main` from a branch other than `develop`.
@@ -41,8 +41,8 @@ Larger changes can go on a feature branch with a PR into `develop`. The default 
 
 ```sh
 git switch main && git pull
-git tag -s v0.5.0 -m "amd-collector 0.5.0"     # -s signs it; use -a if you don't sign
-git push origin v0.5.0
+git tag -s vX.Y.Z -m "amd-collector X.Y.Z"     # -s signs it; use -a if you don't sign
+git push origin vX.Y.Z
 ```
 
 The **Release** workflow then:
@@ -57,7 +57,7 @@ The **Release** workflow then:
 Verify a downloaded artifact came from this repository's workflow:
 
 ```sh
-gh attestation verify amd-collector_0.5.0-1_amd64.deb --repo o1crimsor1o/amd-collector
+gh attestation verify amd-collector_X.Y.Z-1_amd64.deb --repo o1crimsor1o/amd-collector
 ```
 
 For the AUR: in `packaging/arch`, `updpkgsums && makepkg --printsrcinfo > .SRCINFO`, then
