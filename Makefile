@@ -6,7 +6,7 @@
 NAME     := amdgpu_exporter
 # Repository name: GitHub's /archive/vX.Y.Z.tar.gz unpacks to $(SRCNAME)-X.Y.Z/.
 SRCNAME  := amd-collector
-VERSION  ?= 0.3.0
+VERSION  ?= 0.4.0
 GO       ?= go
 
 PREFIX   ?= /usr/local

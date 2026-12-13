@@ -65,8 +65,8 @@ Security is covered separately and in more depth in `SECURITY.md`.
 10. The metric names follow Prometheus conventions (`_ratio` 0–1, `_hz`, `_watts`, `_bytes`)
    rather than the percent/MHz style of nvidia_gpu_exporter, so Grafana panels need a
    unit change (`percentunit`, `hertz`).
-11. Placeholders to change: `github.com/o1crimsor1o/amd-collector` (module path, URLs) and
-   `scott@example.invalid` (Debian, RPM and AUR maintainer fields).
+11. The maintainer address in the Debian, RPM and AUR packaging is a GitHub no-reply address,
+   which doesn't receive mail. Use GitHub issues.
 12. The render node is opened and closed on every scrape. Each open creates a DRM client
     and a GPU VM, a few ms of driver work, and the exporter shows up for that instant
     in `amdgpu_top`. Keeping the fd open would avoid this but would pin a DRM client for

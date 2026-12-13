@@ -1,7 +1,7 @@
 Source: amdgpu-exporter
 Section: utils
 Priority: optional
-Maintainer: Scott <scott@example.invalid>
+Maintainer: Scott <166033026+o1crimsor1o@users.noreply.github.com>
 Build-Depends: debhelper-compat (= 13), golang-go (>= 2:1.22~)
 Standards-Version: 4.7.0
 Homepage: https://github.com/o1crimsor1o/amd-collector

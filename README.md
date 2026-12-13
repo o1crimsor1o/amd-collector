@@ -153,7 +153,7 @@ sudo systemctl enable --now amdgpu_exporter
 curl -s localhost:9852/metrics | grep -v '^#' | head
 ```
 
-For the AUR, push the tag `v0.3.0` to `o1crimsor1o/amd-collector`, run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`
+For the AUR, push the release tag to `o1crimsor1o/amd-collector`, run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`
 in `packaging/arch`, and push `PKGBUILD` and `.SRCINFO` to `ssh://aur@aur.archlinux.org/amd-collector.git`.
 
 The Arch package is called `amd-collector` because `amdgpu-exporter` in the AUR is an
